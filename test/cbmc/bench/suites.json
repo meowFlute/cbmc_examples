@@ -531,5 +531,175 @@
    }
   ],
   "reference": []
- }
+ },
+  "paper": {
+    "description": "Every benchmark run behind the tables and proof counts of the paper, and nothing else, in one command (about 90 hours of solver time in total, roughly 19 hours on 8 cores / 32 GB). Afterwards it compares each run with the paper's own results. Needs every CBMC variant plus Bitwuzla, cvc5, Z3 and MathSAT, and 8 GB per run for parts 9 to 12. The mutant checks, CBMC's own test suites and the offline diagnostics are separate scripts; see REPRODUCING.md.",
+    "timeout_s": 900,
+    "parts": [
+      {
+        "configs": [
+          "S-default",
+          "S-eager-cad",
+          "S-refine-cad",
+          "S-dyadic",
+          "S-dyadic-cad"
+        ],
+        "proofs": "blinky_*",
+        "timeout_s": 300
+      },
+      {
+        "configs": [
+          "A-cad",
+          "S-eager-cad",
+          "S-refine-cad",
+          "S-dyadic",
+          "S-dyadic-cad"
+        ],
+        "proofs": "uav_*"
+      },
+      {
+        "configs": [
+          "Ru",
+          "Ruc-cad",
+          "Ax",
+          "S2-refine-cad",
+          "S2-refine-comm-cad",
+          "S-dyadic-nocomm-cad",
+          "D",
+          "XD-comm",
+          "XD-class",
+          "Bzb",
+          "Cvb",
+          "Z3b"
+        ],
+        "proofs": "uav_0[2-4]_*,uav_1[0-6]_*"
+      },
+      {
+        "configs": [
+          "S-refine-cad",
+          "S2-refine-cad",
+          "S-dyadic",
+          "S-dyadic-cad",
+          "S-dyadic-nocomm-cad",
+          "S-bz",
+          "Cv",
+          "Ms",
+          "Z3"
+        ],
+        "proofs": "uav_0[2-4]_*,uav_1[0-6]_*",
+        "flags": [
+          "--nan-tolerant"
+        ]
+      },
+      {
+        "configs": [
+          "S-eager-cad",
+          "S-dyadic-cad"
+        ],
+        "proofs": "foc_*"
+      },
+      {
+        "configs": [
+          "S-eager-cad",
+          "S-refine-cad",
+          "S-dyadic",
+          "S-dyadic-cad",
+          "Rucc-cad",
+          "Rucci-cad",
+          "XD",
+          "XD-comm",
+          "XD-poly",
+          "XD-shift",
+          "XD-lsb"
+        ],
+        "proofs": "foc_02g_q31_mul,foc_02h_q31_gain,foc_03*,foc_04*,foc_10[acdefg]_*,foc_11[ab]_*,foc_12[a-c]_*,foc_13*,foc_14*,foc_15*",
+        "flags": [
+          "--foc-real-arith"
+        ]
+      },
+      {
+        "configs": [
+          "S-refine-cad",
+          "A",
+          "Ap-cad",
+          "Ax-cad",
+          "D",
+          "Ruc"
+        ],
+        "proofs": "foc_10_step_modes,foc_10b_step_idq,foc_11_step_invpark_clarke"
+      },
+      {
+        "configs": [
+          "S-eager-cad",
+          "S-refine-cad",
+          "S-dyadic-cad"
+        ],
+        "proofs": "foc_10_step_modes,foc_10b_step_idq,foc_11_step_invpark_clarke",
+        "flags": [
+          "--foc-real-arith"
+        ]
+      },
+      {
+        "configs": [
+          "S-eager-cad",
+          "S-refine-cad",
+          "S2-refine-cad",
+          "S-dyadic-cad",
+          "S-dyadic-nocomm-cad",
+          "Rucci-cad",
+          "Bzb"
+        ],
+        "proofs": "foc_04_filters,foc_10d_step_clarke,foc_10f_step_park,foc_11a_step_invpark,foc_12c_step_qloop,foc_14_step_vlim",
+        "flags": [
+          "--foc-real-arith"
+        ],
+        "timeout_s": 3600,
+        "mem_target_mb": 8000
+      },
+      {
+        "configs": [
+          "S-refine-cad",
+          "S2-refine-cad",
+          "S-dyadic",
+          "S-dyadic-cad",
+          "S-dyadic-nocomm-cad"
+        ],
+        "proofs": "uav_13_step_ekf",
+        "flags": [
+          "--nan-tolerant"
+        ],
+        "timeout_s": 3600,
+        "mem_target_mb": 8000
+      },
+      {
+        "configs": [
+          "S-eager-cad",
+          "S-refine-cad",
+          "S-dyadic-cad"
+        ],
+        "proofs": "foc_10_step_modes,foc_10b_step_idq,uav_20_master_inductive",
+        "timeout_s": 3600,
+        "mem_target_mb": 8000
+      },
+      {
+        "configs": [
+          "A",
+          "Ap-cad",
+          "Ax-cad",
+          "D",
+          "Ruc"
+        ],
+        "proofs": "foc_10_step_modes,foc_10b_step_idq",
+        "timeout_s": 3600,
+        "mem_target_mb": 8000
+      }
+    ],
+    "reference": [
+      "runs/Ryzen-7-5800X-8-8c16t-30g-20261220-0819/results.json",
+      "runs/Ryzen-7-5800X-8-8c16t-30g-20261219-1411/results.json",
+      "runs/paper-v1-gaps/results.json",
+      "runs/paper-v1/results.json",
+      "runs/paper-v1-controls/results.json"
+    ]
+  }
 }

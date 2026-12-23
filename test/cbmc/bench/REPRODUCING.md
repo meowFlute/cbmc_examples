@@ -82,6 +82,25 @@ Binaries come from `--root` only, so a development tree at another commit is nev
 `CBMC_FORK`, `CBMC_PATCHED`, `CBMC_REFCONG`, ..., `BITWUZLA` set in the shell override single binaries (recorded in
 the results). On the reference machine itself, `--local-builds` uses the builds there.
 
+## Reproducing the paper
+
+One command checks the tools, builds every CBMC variant from its pinned commit, runs all 715 benchmark runs behind the
+paper's tables and proof counts, and compares each one with the paper's results:
+
+```bash
+test/cbmc/bench/reproduce.py --suite paper --tag paper-repro
+```
+
+Run `check --suite paper` first: it lists the tools you must install yourself (the cbmc 6.6.0 package, cvc5, Z3 and
+MathSAT). Re-running the same command resumes. Proofs that finish close to their limit can change verdict on another
+machine; see "Where results can differ from the reference" below. Three kinds of result in the paper are not solver
+benchmarks and have their own scripts:
+
+- mutant checks: `mutant_proof.sh` and `foc_mutant_proof.sh`;
+- CBMC's own unit and regression tests: `run_superset_cbmc_tests.sh` (last section of this file);
+- the offline diagnostics: `experiments/results/x5-relation-mining` (trace mining) and
+  `experiments/results/x6-fmul-symmetry` (exhaustive multiplier check).
+
 ## Suites
 
 | Suite | Runs | Configurations | Hours at `-j2`, from the reference timings |
@@ -97,6 +116,7 @@ the results). On the reference machine itself, `--local-builds` uses the builds 
 | `all` | 460 | all of the above except `smoke` and `quick` | about 36 |
 | `superset` | 370 | S-default, S-eager-cad, S-refine(-cad), S-dyadic(-cad), S-bz on the clean upstream candidate stack: all UAV, the 10 hard UAV (NaN-tolerant), all FOC (UF), the 30 FOC cones with real arithmetic, the 3 hard FOC monoliths, Blinky; 900 s (Blinky 300 s) | at most 44 at 2 jobs (no reference timings; about 14 at 8 jobs) |
 | `paper-ryzen-final` | 702 | `superset` plus the prototype and experiment ablations (XD-comm, XD-poly, XD-shift, XD-lsb, XD-class, Rucc, Rucci, Ruc-m24, Ruc-gap, with and without CaDiCaL) on the FOC cones and the 10 hard UAV proofs, plus the `open` cells of the real-arithmetic FOC cones and `uav_13_step_ekf` at 3600 s / 8000 MB; the one-shot run for the Ryzen 7 5800X | at most 122 at 2 jobs; about 34 on 8 cores / 32 GB |
+| `paper` | 715 | exactly the runs behind the paper's tables and proof counts, collected from the published result sets, each with its original time and memory limit; compared with the paper's results at the end | about 67; roughly 19 on 8 cores / 32 GB |
 | `open` | 39 | the cells no configuration settled in the reference runs (memory limit hit, or timeout everywhere), at 3600 s and up to 8000 MB per run | at most 39 at one run at a time |
 
 `run_bench.py --list-configs` describes every configuration. The suites are defined in [suites.json](suites.json):
