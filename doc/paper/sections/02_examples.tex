@@ -1,9 +1,85 @@
 \section{The Examples}
 \label{sec:examples}
 
-All three examples follow the same recipe. An X2C~\cite{X2C} model is drawn in Scilab/Xcos and its C code is generated; the generated code is then rewritten by hand into readable embedded C; finally, CBMC proof harnesses state that the two produce identical outputs. Harnesses follow the AWS CBMC starter-kit layout~\cite{AWS-CBMC}. The generated code, the hand code, the models and the proofs are all in the accompanying public repository.
+All three examples follow the same recipe. An X2C~\cite{X2C} model is drawn in Scilab/Xcos and its C code is generated; the generated code is then rewritten by hand into readable embedded C; finally, CBMC proof harnesses state that the two produce identical outputs. Harnesses follow the AWS CBMC starter-kit layout~\cite{AWS-CBMC}. The generated code, the hand code, the models and the proofs are at \url{https://github.com/meowFlute/cbmc_examples}, and the CBMC branch is at \url{https://github.com/meowFlute/cbmc}.
 
-\authornote{Planned addition: for each example, a figure of the model and a short description of what each block or subsystem does within the larger controller, so that readers can relate each proof below to its place in the model.}
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  >=Latex,
+  font=\footnotesize,
+  blk/.style={draw, rounded corners=2pt, fill=black!3, align=center, minimum height=8.5mm, inner xsep=4.5pt, inner ysep=2.5pt},
+  cut/.style={dashed, red!70!black, thick},
+  arr/.style={->, semithick, black!80},
+  lbl/.style={font=\scriptsize\sffamily, text=red!70!black}
+]
+  % --- UAV row ---
+  \node[anchor=west, font=\small\bfseries] at (-0.1, 1.85) {(a) \textsc{UAV} autopilot step (\texttt{float32}, 7 per-step cones; dashed lines = compositional cuts)};
+
+  \node[blk] (u_in)   at (0.85,  0.00) {Sensors,\\commands};
+  \node[blk] (u_mode) at (3.45,  0.80) {Mode logic\\(\pfname{uav\_10})};
+  \node[blk] (u_filt) at (3.45, -0.80) {Sensor filters\\(\pfname{uav\_11})};
+  \node[blk] (u_ekf)  at (6.35,  0.00) {Attitude EKF\\(\pfname{uav\_13})};
+  \node[blk] (u_gps)  at (9.35,  0.00) {GPS smoother\\(\pfname{uav\_14})};
+  \node[blk] (u_rud)  at (12.80,  1.10) {Yaw damper\\(\pfname{uav\_12})};
+  \node[blk] (u_lat)  at (12.80,  0.00) {Lateral AP\\(\pfname{uav\_15})};
+  \node[blk] (u_lon)  at (12.80, -1.10) {Longitudinal AP\\(\pfname{uav\_16})};
+  \node[blk] (u_out)  at (15.55,  0.00) {$\delta_a, \delta_e,$\\$\delta_r, \delta_t$};
+
+  \draw[arr] (u_in.east) -- ++(0.35,0) |- (u_mode.west);
+  \draw[arr] (u_in.east) -- ++(0.35,0) |- (u_filt.west);
+  \draw[arr] (u_mode.east) -- ++(0.35,0) |- ([yshift=1.8mm]u_ekf.west);
+  \draw[arr] (u_filt.east) -- ++(0.35,0) |- ([yshift=-1.8mm]u_ekf.west);
+  \draw[arr] (u_mode.east) -- ++(0.35,0) |- (u_rud.west);
+  \draw[arr] (u_ekf.east) -- (u_gps.west);
+  \draw[arr] (u_gps.east) -- (u_lat.west);
+  \draw[arr] (u_gps.east) -- ++(0.45,0) |- (u_lon.west);
+  \draw[arr] (u_rud.east) -- ++(0.35,0) |- ([yshift=2.2mm]u_out.west);
+  \draw[arr] (u_lat.east) -- (u_out.west);
+  \draw[arr] (u_lon.east) -- ++(0.35,0) |- ([yshift=-2.2mm]u_out.west);
+
+  \draw[cut] (7.85, -1.45) -- (7.85, 1.50);
+  \node[lbl, anchor=north] at (7.85, -1.48) {EKF cut};
+  \draw[cut] (10.95, -1.45) -- (10.95, 1.50);
+  \node[lbl, anchor=north] at (10.95, -1.48) {estimator cut};
+
+  % --- FOC row ---
+  \node[anchor=west, font=\small\bfseries] at (-0.1, -2.35) {(b) \textsc{FOC} motor controller step (\qfmt{31}, per-step cones; dashed lines = representative cuts)};
+
+  \node[blk] (f_in)  at (0.85, -3.75) {$i_a, i_b,$\\$V_{\mathrm{dc}}, \omega_{\mathrm{ref}}$};
+  \node[blk] (f_clk) at (3.25, -3.05) {Clarke + Park\\(\pfname{10d, 10f})};
+  \node[blk] (f_spd) at (3.25, -4.45) {Speed / trig\\(\pfname{10e, 10g, 04})};
+  \node[blk] (f_ctl) at (6.20, -3.05) {Start-up / fault\\(\pfname{10a, 10c})};
+  \node[blk] (f_pi)  at (6.20, -4.45) {Speed PI / radius\\(\pfname{13, 12a})};
+  \node[blk] (f_dq)  at (9.05, -3.75) {$d,q$ loops\\(\pfname{12b, 12c})};
+  \node[blk] (f_lim) at (11.55, -3.75) {Limiter + bus\\(\pfname{14, 15a})};
+  \node[blk] (f_inv) at (14.15, -3.05) {Inv.\ P/C\\(\pfname{11a, 11b})};
+  \node[blk] (f_pwm) at (14.15, -4.45) {Min-max / duty\\(\pfname{15b, 15c})};
+  \node[blk] (f_out) at (16.70, -3.75) {PWM\\$d_a,d_b,d_c$};
+
+  \draw[arr] (f_in.east) -- ++(0.32,0) |- (f_clk.west);
+  \draw[arr] (f_in.east) -- ++(0.32,0) |- (f_spd.west);
+  \draw[arr] (f_spd.north) -- (f_clk.south);
+  \draw[arr] (f_clk.east) -- (f_ctl.west);
+  \draw[arr] (f_spd.east) -- (f_pi.west);
+  \draw[arr] (f_ctl.east) -- ++(0.35,0) |- ([yshift=1.8mm]f_dq.west);
+  \draw[arr] (f_pi.east) -- ++(0.35,0) |- ([yshift=-1.8mm]f_dq.west);
+  \draw[arr] (f_dq.east) -- (f_lim.west);
+  \draw[arr] (f_lim.east) -- ++(0.48,0) |- (f_inv.west);
+  \draw[arr] (f_inv.south) -- (f_pwm.north);
+  \draw[arr] (f_pwm.east) -- ++(0.24,0) |- (f_out.west);
+
+  \draw[cut] (4.72, -5.05) -- (4.72, -2.55);
+  \draw[cut] (7.68, -5.05) -- (7.68, -2.55);
+  \draw[cut] (10.22, -5.05) -- (10.22, -2.55);
+  \draw[cut] (12.80, -5.05) -- (12.80, -2.55);
+  \node[lbl, anchor=north] at (8.80, -5.10) {Each boxed stage is proved separately with \texttt{foc\_wired\_harness.h}; \pfname{foc\_11} combines \pfname{11a}+\pfname{11b}};
+\end{tikzpicture}%
+}
+\caption{Signal flow and compositional cone cuts for \textsc{UAV} and \textsc{FOC}. In both controllers, standalone block proofs (\pfname{uav\_02}--\pfname{04}, \pfname{foc\_02}--\pfname{03}) sit beneath the step cones shown here; initialization and undefined-behavior harnesses sit alongside them.}
+\label{fig:arch}
+\end{figure*}
 
 \subsection{\textsc{Blinky}: a fixed-point warm-up (6 proofs)}
 \textsc{Blinky} is adapted from the X2C \texttt{FiP16} blinky example, which uses \qfmt{15} fixed-point numbers (16-bit signed integers read as fractions in $[-1,1)$, with 15 fractional bits~\cite{PA09}) for the Arduino Due. A sine generator, a three-phase sine generator, an integrator, a negation and an auto-switch drive an LED. It has six proofs: initialization, oscillator start-up, a full 221-step oscillator cycle, inductive steps for the LED logic and for the whole model, and an undefined-behavior check on the hand code. Its 16-bit multipliers are cheap to bit-blast, so every configuration in this paper proves all six within seconds. \textsc{Blinky} is therefore a control: any change that broke it would be a regression.
@@ -13,16 +89,24 @@ The \textsc{UAV} example follows the autopilot and attitude extended Kalman filt
 
 \paragraph{NaN-tolerant variant.} CBMC compares floats bit-for-bit, so two NaNs with different payloads count as different. SMT-LIB's floating-point theory treats all NaNs as one value. To compare solvers fairly I also run a \emph{NaN-tolerant} version of the ten hard proofs, which accepts any NaN on either side as equal.
 
-\subsection{\textsc{FOC}: a \qfmt{31} field-oriented motor controller (46 + 20 + 3 proofs)}
-The \textsc{FOC} example is a \texttt{FiP32} (\qfmt{31}) field-oriented motor controller. Field-oriented control~\cite{Bla72,KWS13} drives an AC motor by expressing its three phase currents in a frame that rotates with the rotor, where torque and flux become two nearly independent DC quantities, $i_q$ and $i_d$, that ordinary PI loops can regulate. The Clarke transform~\cite{Cla43} maps the three phase quantities to two orthogonal stationary components $(\alpha,\beta)$; the Park transform~\cite{Par29} rotates those by the rotor angle into the $(d,q)$ frame; the inverse transforms carry the controller's voltage commands back to the three phases. The controller contains these transforms, a voltage-vector limiter, $d$- and $q$-axis current PI loops, speed filters and a speed PI loop, sine and square-root lookup tables, and min-max modulation, a form of space-vector pulse-width modulation~\cite{HL03}. A \qfmt{31} multiply forms a 64-bit product of two 32-bit values and shifts it right by 31, with saturation; this is the operation that makes the example hard.
+\subsection{\textsc{FOC}: a \qfmt{31} field-oriented motor controller (46 proofs; 20 cones and 3 whole steps also run with real arithmetic)}
+The \textsc{FOC} example is a \texttt{FiP32} (\qfmt{31}) field-oriented motor controller. Field-oriented control~\cite{Bla72,KWS13} drives an AC motor by expressing its three phase currents in a frame that rotates with the rotor, where torque and flux become two nearly independent DC quantities, $i_q$ and $i_d$, that ordinary PI loops can regulate. The Clarke transform~\cite{Cla43} maps the three phase quantities to two orthogonal stationary components $(\alpha,\beta)$; the Park transform~\cite{Par29} rotates those by the rotor angle into the $(d,q)$ frame; the inverse transforms carry the controller's voltage commands back to the three phases. The controller contains these transforms, a voltage-vector limiter, $d$- and $q$-axis current PI loops, speed filters and a speed PI loop, sine and square-root lookup tables, and min-max modulation, a form of space-vector pulse-width modulation~\cite{HL03}. A \qfmt{31} multiply forms a 64-bit product of two 32-bit values and shifts it right by 31, with saturation; this is the operation that makes the example hard. There are 46 proof harnesses in total ($6 + 14 + 46 = 66$ across all three examples):
 \begin{itemize}[leftmargin=*,itemsep=2pt]
-  \item \textbf{46 abstracted proofs.} Multiplication and division are replaced on both sides by the same uninterpreted function, so the proofs check the surrounding logic and data flow.
-  \item \textbf{20 real-arithmetic cones.} The abstraction is removed and the solver must reason about genuine 64-bit products and \texttt{>> 31} rescaling. Six of them resisted every configuration in early screening: the speed filters, Clarke, Park, inverse Park, the $q$-axis current loop and the voltage limiter. These six are the \emph{hard \textsc{FOC} cones}.
-  \item \textbf{3 uncut whole-step proofs}, each with and without the abstraction.
+  \item \textbf{28 equivalence blocks and cones} (\pfname{foc\_02}--\pfname{foc\_02j}, \pfname{foc\_03\_pi\_block}, \pfname{foc\_04\_filters}, \pfname{foc\_10a}, \pfname{foc\_10c}--\pfname{foc\_10g}, \pfname{foc\_11a}--\pfname{foc\_11b}, \pfname{foc\_12a}--\pfname{foc\_12c}, \pfname{foc\_13}, \pfname{foc\_14}, \pfname{foc\_15a}--\pfname{foc\_15c}).
+  \item \textbf{3 uncut whole-step proofs:} the mode, $i_{dq}$, and inverse Park--Clarke steps (\pfname{foc\_10\_step\_modes}, \pfname{foc\_10b\_step\_idq}, and \pfname{foc\_11\_step\_invpark\_clarke}).
+  \item \textbf{4 initialization, helper, and glue proofs:} \pfname{foc\_01\_init} for state initialization, \pfname{foc\_02k\_mul\_uf\_facts} for the multiplication UF helper assumptions, \pfname{foc\_02l\_mul\_commutes} for commutativity, and \pfname{foc\_20a\_hand\_glue} for hand-code glue.
+  \item \textbf{11 one-sided undefined-behavior proofs} on the hand code alone (\pfname{foc\_30\_hand\_ub\_strict} and \pfname{foc\_30a}--\pfname{foc\_30j}).
+\end{itemize}
+In the default abstracted build, multiplication and division on both sides of the equivalence harnesses are replaced by the same uninterpreted function so the proofs check the surrounding logic and data flow; both bit-blast + sharing (CaDiCaL) and dyadic intervals (CaDiCaL) prove 44 of the 46 harnesses, failing only on \pfname{foc\_10\_step\_modes} (out of memory) and \pfname{foc\_10b\_step\_idq} (timeout at 900\,s). Two subsets are also rebuilt with \texttt{FOC\_MUL\_UF=0} to keep genuine 64-bit products and \texttt{>> 31} rescaling:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{20 real-arithmetic cones.} Six of them resisted every configuration in early screening: the speed filters, Clarke, Park, inverse Park, the $q$-axis current loop and the voltage limiter. These six are the \emph{hard \textsc{FOC} cones}.
+  \item \textbf{3 real-arithmetic whole steps}, running \pfname{foc\_10\_step\_modes}, \pfname{foc\_10b\_step\_idq}, and \pfname{foc\_11\_step\_invpark\_clarke} without the abstraction.
 \end{itemize}
 
 \subsection{How the proofs are cut}
-Proving a whole controller step at once defeats every solver I tried (Section~\ref{sec:untangle}). Instead each proof covers one \emph{cone}: it assumes that the two implementations agree on the values flowing into a subsystem (state, estimator outputs, upstream signals) and proves that they agree on that subsystem's outputs. Separate proofs discharge each boundary, so the cones compose into a proof of the whole step~\cite{GS09}. All equivalence proofs use \flag{--slice-formula --no-standard-checks}; undefined behavior (overflow, division by zero, invalid floating-point operations) is checked separately on the hand code alone.
+Proving a whole controller step at once defeats every solver I tried (Section~\ref{sec:untangle}). Instead each proof covers one \emph{cone} (Figure~\ref{fig:arch}): it assumes that the two implementations agree on the values flowing into a subsystem (state, estimator outputs, upstream signals) and proves that they agree on that subsystem's outputs. Separate proofs discharge each boundary, so the cones compose into a proof of the whole step~\cite{GS09}.
+
+Two details keep the cuts honest when blocks share mutable state or rescale internal registers. First, state-coupling invariants relate the hand code's state structure to X2C's per-block fields (including internal scaling and in-place clamping on \texttt{Out} fields; Section~\ref{sec:fruit}), and a mechanical script (\texttt{test/cbmc/bench/foc\_wired\_closure.py}) checks the \textsc{FOC} cone harnesses against the generated \texttt{X2C\_Update\_1()}: every block appears once in update order, every cut input is asserted equal by an upstream proof (with initialization discharged by \pfname{foc\_01\_init}), no unmodeled feedback crosses a cut, and all 100 blocks of \texttt{X2C\_Update\_1()} are covered. On the hand side, \pfname{foc\_20a\_hand\_glue} checks that \texttt{foc\_ctrl\_step()} matches the composition of the cone pieces when helpers are abstracted as deterministic uninterpreted functions. Second, all equivalence proofs run with \flag{--slice-formula --no-standard-checks} so CBMC tests pure bit-exact two's-complement and IEEE-754 equality without expanding extra assertions on every arithmetic node; separate strict undefined-behavior harnesses on the hand code alone (\pfname{blinky\_06\_hand\_ub\_strict}, \pfname{uav\_30\_hand\_ub\_strict}, and \pfname{foc\_30\_hand\_ub\_strict} plus \pfname{foc\_30a}--\pfname{foc\_30j}) then rule out overflow, division by zero, and invalid floating-point operations.
 
 \subsection{Guarding against vacuous proofs}
 An equivalence proof can succeed for the wrong reason, for example because an assumption is contradictory. Every configuration I recommend was therefore also run on deliberately broken hand code (\emph{mutants}): \texttt{alpha*cos} changed to \texttt{alpha*sin} in Park, \texttt{cos*q} to \texttt{sin*q} in inverse Park, \texttt{factor*q} to \texttt{factor*d} in the voltage limiter, \texttt{>} for \texttt{>=} in the UAV mode logic, a regrouped washout filter, and others. Each mutant must fail. Correct variants that only swap operand order must still pass. One mutant remains unrefuted: dropping a term from the EKF that only matters at signed zeros and infinities times out under every configuration (Section~\ref{sec:conclusion}).

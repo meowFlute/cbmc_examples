@@ -7,6 +7,8 @@
   test/cbmc/bench/reproduce.py plan                 # only the jobs / memory plan for this machine
   test/cbmc/bench/reproduce.py setup --suite quick  # only build what the suite needs
   test/cbmc/bench/reproduce.py run --suite quick    # only run (binaries already built)
+  test/cbmc/bench/reproduce.py gaps --suite paper-v1-gaps --have runs/paper-v1/results.json runs/paper-v1-controls/results.json
+  test/cbmc/bench/reproduce.py run --suite paper-v1-gaps --have runs/paper-v1/results.json runs/paper-v1-controls/results.json --parts 1,2
   test/cbmc/bench/reproduce.py compare runs/<a>/results.json runs/<b>/results.json ...
   test/cbmc/bench/reproduce.py compare --suite quick runs/<a>/results.json   # against the reference results
   test/cbmc/bench/reproduce.py compare --csv all.csv runs/*/results.json    # one CSV row per run, every machine
@@ -118,7 +120,41 @@ def suite(name):
             inc_refs += t["reference"]
         parts, refs = inc_parts + parts, inc_refs + refs
         mem = REF_MEM_MB if "mem_target_mb" not in d else mem
+    for i, p in enumerate(parts, 1):
+        p["part_index"] = i
     return {"name": name, "description": d["description"], "parts": parts, "reference": refs, "mem_target_mb": mem}
+
+
+def filter_parts(s, parts_spec):
+    """Return a copy of suite s containing only the 1-indexed parts in parts_spec, preserving part_index."""
+    if not parts_spec:
+        return s
+    n = len(s["parts"])
+    wanted = []
+    for tok in str(parts_spec).split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        if "-" in tok:
+            lo_s, hi_s = tok.split("-", 1)
+            if not (lo_s.isdigit() and hi_s.isdigit()):
+                sys.exit(f"--parts: invalid range '{tok}' (expected 1..{n})")
+            lo, hi = int(lo_s), int(hi_s)
+            if lo < 1 or hi > n or lo > hi:
+                sys.exit(f"--parts: range {tok} out of bounds for suite '{s['name']}' (1..{n})")
+            wanted.extend(range(lo, hi + 1))
+        else:
+            if not tok.isdigit():
+                sys.exit(f"--parts: invalid part index '{tok}' (expected 1..{n})")
+            idx = int(tok)
+            if idx < 1 or idx > n:
+                sys.exit(f"--parts: {idx} out of bounds for suite '{s['name']}' (1..{n})")
+            wanted.append(idx)
+    if not wanted:
+        sys.exit(f"--parts: no parts selected for suite '{s['name']}'")
+    wanted_set = set(wanted)
+    selected = [p for p in s["parts"] if p.get("part_index", 0) in wanted_set]
+    return dict(s, parts=selected)
 
 
 def expand(globs):
@@ -389,6 +425,41 @@ def variant_key(r):
     return r.get("variant") or ("real" if r.get("arith") == "real" else r.get("harness")) or ""
 
 
+def part_variant(part):
+    flags = part.get("flags", [])
+    if "--foc-real-arith" in flags:
+        return "real"
+    if "--nan-tolerant" in flags:
+        return "nan-tolerant"
+    return ""
+
+
+def cell_settled(record, part):
+    """True if record settles this part's cell within its timeout/memory target."""
+    if not record:
+        return False
+    verdict = record.get("verdict")
+    if verdict == "SUCCESS":
+        wall = record.get("wall_s")
+        rss = record.get("max_rss_mb")
+        return ((wall is None or wall <= part["timeout_s"])
+                and (rss is None or rss <= part["mem_target_mb"]))
+    if verdict == "ERROR":
+        return False
+    return ((record.get("timeout_s") or 0) >= part["timeout_s"]
+            and (record.get("mem_limit_mb") or 0) >= part["mem_target_mb"])
+
+
+def _record_rank(r):
+    return (
+        1 if r.get("verdict") == "SUCCESS" else 0,
+        1 if r.get("verdict") != "ERROR" else 0,
+        r.get("timeout_s") or 0,
+        r.get("mem_limit_mb") or 0,
+        r.get("date") or "",
+    )
+
+
 def load_runs(path):
     """(label, {(proof, config, variant): record}) from a standard results file or run_bench.py's own JSON."""
     d = json.loads(Path(path).read_text())
@@ -400,6 +471,56 @@ def load_runs(path):
     for r in sorted(runs, key=lambda r: r.get("date") or ""):  # the latest run of a key wins
         out[(r["proof"], r["config"], variant_key(r))] = r
     return label, out
+
+
+def load_have_runs(paths):
+    """Merge runs from zero or more results files, keeping the best/most-settled record per key."""
+    merged = {}
+    for p in paths or []:
+        path = Path(p).expanduser()
+        if not path.exists():
+            sys.exit(f"results file not found: {path}")
+        _, runs = load_runs(path)
+        for k, r in runs.items():
+            if k not in merged or _record_rank(r) >= _record_rank(merged[k]):
+                merged[k] = r
+    return merged
+
+
+def part_raw_runs(path, var):
+    """Load {(proof, config, var): record} from a single raw part*.json file if it exists."""
+    p = Path(path)
+    if not p.exists():
+        return {}
+    out = {}
+    for r in json.loads(p.read_text()).values():
+        out[(r["proof"], r["config"], variant_key(r) or var)] = r
+    return out
+
+
+def missing_cells(s, have_runs, raw_dir=None):
+    """Per part: (part, expected_count, settled_count, missing_pairs[(proof, config)])."""
+    report = []
+    for i, part in enumerate(s["parts"], 1):
+        orig_i = part.get("part_index", i)
+        var = part_variant(part)
+        known = dict(have_runs)
+        if raw_dir is not None:
+            for k, r in part_raw_runs(Path(raw_dir) / f"part{orig_i}.json", var).items():
+                if k not in known or _record_rank(r) >= _record_rank(known[k]):
+                    known[k] = r
+        expected = 0
+        settled = 0
+        missing = []
+        for p in expand(part["proofs"]):
+            for c in part["configs"]:
+                expected += 1
+                if cell_settled(known.get((p, c, var)), part):
+                    settled += 1
+                else:
+                    missing.append((p, c))
+        report.append((part, expected, settled, missing))
+    return report
 
 
 def reference_runs(s):
@@ -416,17 +537,19 @@ def part_plan(args, s, part, plan):
     return plan if part["mem_target_mb"] == s["mem_target_mb"] else make_plan(args, part["mem_target_mb"])
 
 
-def estimate_s(s, jobs, args=None):
-    """(runs, runs timed from the reference, seconds); jobs per part from args if a part has its own memory target."""
+def estimate_s(s, jobs, args=None, have_runs=None):
+    """(runs, runs timed from the reference, seconds); skips cells already settled in have_runs."""
     ref = reference_runs(s)
+    have = have_runs or {}
     total, known, n = 0.0, 0, 0
     for part in s["parts"]:
         pj = part_plan(args, s, part, {"jobs": jobs})["jobs"] if args is not None else jobs
         total_before = total
-        var = "real" if "--foc-real-arith" in part.get("flags", []) else (
-            "nan-tolerant" if "--nan-tolerant" in part.get("flags", []) else "")
+        var = part_variant(part)
         for p in expand(part["proofs"]):
             for c in part["configs"]:
+                if cell_settled(have.get((p, c, var)), part):
+                    continue
                 n += 1
                 r = ref.get((p, c, var))
                 unsettled_here = r and r["verdict"] != "SUCCESS" and (
@@ -505,7 +628,7 @@ def write_results(out, s, plan, args, mi, started, skipped, status):
     (out / "results.json").write_text(json.dumps(doc, indent=1, sort_keys=False) + "\n")
 
 
-def run(args, s, plan):
+def run(args, s, plan, have_runs=None):
     root = Path(args.root).expanduser()
     apply_env(args)
     tmp = root / "tmp"
@@ -519,54 +642,112 @@ def run(args, s, plan):
         (out / "machine.md").write_text(machine_info.markdown(mi))
     started = datetime.datetime.now().isoformat(timespec="seconds")
     table = config_table()
+    have = have_runs or {}
     skipped = []
     log(f"run: suite {s['name']} -> {out}")
     for i, part in enumerate(s["parts"], 1):
+        orig_i = part.get("part_index", i)
+        var = part_variant(part)
         cfgs = []
         for c in part["configs"]:
             ok, why = available(c, table)
             if ok:
                 cfgs.append(c)
             else:
-                skipped.append({"part": i, "config": c, "reason": machine_info.tilde(why)})
-                log(f"part {i}: skipping {c}: {machine_info.tilde(why)}")
+                skipped.append({"part": orig_i, "config": c, "reason": machine_info.tilde(why)})
+                log(f"part {orig_i}: skipping {c}: {machine_info.tilde(why)}")
         if not cfgs:
+            continue
+        known = dict(have)
+        for k, r in part_raw_runs(out / "raw" / f"part{orig_i}.json", var).items():
+            if k not in known or _record_rank(r) >= _record_rank(known[k]):
+                known[k] = r
+        by_cfg = {}
+        for c in cfgs:
+            unsettled_proofs = tuple(sorted(
+                p for p in expand(part["proofs"]) if not cell_settled(known.get((p, c, var)), part)
+            ))
+            if unsettled_proofs:
+                by_cfg.setdefault(unsettled_proofs, []).append(c)
+        if not by_cfg:
+            log(f"part {orig_i}: all cells already settled, skipping")
             continue
         pp = part_plan(args, s, part, plan)
         if pp is not plan:
-            log(f"part {i}: wants {part['mem_target_mb']} MB per run: {pp['jobs']} job(s) x {pp['mem_limit_mb']} MB")
-        cmd = [sys.executable, str(HERE / "run_bench.py"), "-c", ",".join(cfgs), "-p", part["proofs"],
-               "-t", str(part["timeout_s"]), "-j", str(pp["jobs"]), "-m", str(pp["mem_limit_mb"]),
-               "--out", str(out / "raw" / f"part{i}.json"), "--markdown", str(out / "raw" / f"part{i}.md"),
-               "--logdir", str(out / "logs" / f"part{i}"), "--skip-existing"] + part.get("flags", [])
-        log(f"part {i}/{len(s['parts'])}: {' '.join(cmd[2:])}")
-        if args.dry_run:
-            continue
-        proc = subprocess.Popen(cmd)
-        try:
-            rc = proc.wait()
-        except KeyboardInterrupt:  # run_bench.py got the same SIGINT: let it stop its cbmc runs
-            log("interrupted: waiting for run_bench.py to stop its cbmc runs")
+            log(f"part {orig_i}: wants {part['mem_target_mb']} MB per run: {pp['jobs']} job(s) x {pp['mem_limit_mb']} MB")
+        total_pairs = sum(len(proofs) * len(cs) for proofs, cs in by_cfg.items())
+        log(f"part {orig_i} ({i}/{len(s['parts'])}): {total_pairs} unsettled cell(s) across {len(by_cfg)} group(s)")
+        for proofs, group_cfgs in by_cfg.items():
+            cmd = [sys.executable, str(HERE / "run_bench.py"), "-c", ",".join(group_cfgs), "-p", ",".join(proofs),
+                   "-t", str(part["timeout_s"]), "-j", str(pp["jobs"]), "-m", str(pp["mem_limit_mb"]),
+                   "--out", str(out / "raw" / f"part{orig_i}.json"), "--markdown", str(out / "raw" / f"part{orig_i}.md"),
+                   "--logdir", str(out / "logs" / f"part{orig_i}"), "--skip-existing"] + part.get("flags", [])
+            log(f"part {orig_i}: {' '.join(cmd[2:])}")
+            if args.dry_run:
+                continue
+            proc = subprocess.Popen(cmd)
             try:
-                proc.wait(timeout=120)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-            write_results(out, s, plan, args, mi, started, skipped, "interrupted")
-            log(f"partial results: {out / 'results.json'}; the same command with --tag {out.name} resumes")
-            sys.exit(130)
-        if rc:
-            write_results(out, s, plan, args, mi, started, skipped, "failed")
-            log(f"part {i}: run_bench.py exited {rc}; stopping (the error is above). After fixing it, the same "
-                f"command with --tag {out.name} resumes.")
-            sys.exit(1)
-        write_results(out, s, plan, args, mi, started, skipped, "partial")
+                rc = proc.wait()
+            except KeyboardInterrupt:  # run_bench.py got the same SIGINT: let it stop its cbmc runs
+                log("interrupted: waiting for run_bench.py to stop its cbmc runs")
+                try:
+                    proc.wait(timeout=120)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                write_results(out, s, plan, args, mi, started, skipped, "interrupted")
+                log(f"partial results: {out / 'results.json'}; the same command with --tag {out.name} resumes")
+                sys.exit(130)
+            if rc:
+                write_results(out, s, plan, args, mi, started, skipped, "failed")
+                log(f"part {orig_i}: run_bench.py exited {rc}; stopping (the error is above). After fixing it, the same "
+                    f"command with --tag {out.name} resumes.")
+                sys.exit(1)
+        if not args.dry_run:
+            write_results(out, s, plan, args, mi, started, skipped, "partial")
     if not args.dry_run:
-        write_results(out, s, plan, args, mi, started, skipped, "complete")
-        log(f"results: {out / 'results.json'}")
+        remaining = missing_cells(s, have, raw_dir=out / "raw")
+        total_missing = sum(len(m) for _, _, _, m in remaining)
+        status = "incomplete" if (skipped or total_missing > 0) else "complete"
+        write_results(out, s, plan, args, mi, started, skipped, status)
+        log(f"results: {out / 'results.json'} (status: {status})")
+        if status == "incomplete":
+            log(f"WARNING: {total_missing} cell(s) still missing/unsettled and {len(skipped)} config(s) skipped")
         if s["reference"]:
             print()
             compare_files([str(out / "results.json")], s)
     return out
+
+
+# --- gaps ---------------------------------------------------------------------------------------------------------------
+def report_gaps(s, paths, parts_spec=None):
+    """Report missing/unsettled cells in suite s across paths. Returns 0 if complete, 1 if gaps remain."""
+    have = load_have_runs(paths)
+    report = missing_cells(s, have)
+    total_exp = sum(e for _, e, _, _ in report)
+    total_set = sum(st for _, _, st, _ in report)
+    total_mis = sum(len(m) for _, _, _, m in report)
+    print(f"Gap check for suite '{s['name']}': {total_set}/{total_exp} settled, {total_mis} missing/unsettled")
+    if paths:
+        print(f"  checked: {', '.join(str(p) for p in paths)}")
+    else:
+        print("  checked: (no results files found)")
+    missing_parts = []
+    for i, (part, exp, settled, missing) in enumerate(report, 1):
+        orig_i = part.get("part_index", i)
+        var = part_variant(part) or "default"
+        print(f"  part {orig_i} ({var}, {part['timeout_s']}s, {part['mem_target_mb']}MB): "
+              f"{settled}/{exp} settled, {len(missing)} missing")
+        if missing:
+            missing_parts.append(str(orig_i))
+            for p, c in missing:
+                print(f"    MISSING  {c:20s} {p:28s} var={var} ({part['timeout_s']}s, {part['mem_target_mb']}MB)")
+    if total_mis:
+        have_arg = (" --have " + " ".join(str(p) for p in paths)) if paths else ""
+        parts_arg = f" --parts {parts_spec}" if parts_spec else (
+            f" --parts {','.join(missing_parts)}" if len(missing_parts) < len(report) else "")
+        print(f"\nTo fill gaps:\n  test/cbmc/bench/reproduce.py run --suite {s['name']}{have_arg}{parts_arg}")
+        return 1
+    return 0
 
 
 # --- compare ------------------------------------------------------------------------------------------------------------
@@ -649,9 +830,12 @@ def write_csv(files, csv_path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="all",
-                    choices=["all", "check", "plan", "setup", "run", "suites", "compare"])
-    ap.add_argument("files", nargs="*", help="compare: result files")
+                    choices=["all", "check", "plan", "setup", "run", "suites", "compare", "gaps"])
+    ap.add_argument("files", nargs="*", help="compare/gaps: result files")
     ap.add_argument("--suite", default=None, help="suite name (default quick; for compare: compare with its reference)")
+    ap.add_argument("--parts", default=None, help="comma-separated 1-indexed part numbers or ranges (e.g. 1,2 or 1-3)")
+    ap.add_argument("--have", nargs="+", action="extend", default=[],
+                    help="existing results.json files; skip cells already settled there (plan/run/all/gaps)")
     ap.add_argument("--root", default="~/cbmc-repro", help="where build_variants.sh builds (default ~/cbmc-repro)")
     ap.add_argument("--jobs", default="auto", help="parallel runs: auto or N")
     ap.add_argument("--mem-limit-mb", default="auto", help="address-space limit per run: auto, max or N")
@@ -684,14 +868,29 @@ def main():
         if a.timeout:
             for part in t["parts"]:
                 part["timeout_s"] = a.timeout
+        if a.parts:
+            t = filter_parts(t, a.parts)
         return t
 
     s = load(a.suite or "quick")
+    if a.command == "gaps":
+        gap_paths = list(a.have) + list(a.files)
+        if not gap_paths:
+            if a.tag:
+                gap_paths = [str(Path(a.out_dir).expanduser() / a.tag / "results.json")]
+            else:
+                gap_paths = sorted(str(p) for p in Path(a.out_dir).expanduser().glob("*/results.json"))
+        return report_gaps(s, gap_paths, parts_spec=a.parts)
+
+    have_runs = load_have_runs(a.have) if a.have else {}
     if a.command == "suites":
         for name in load_suites():
-            t = load(name)
+            t = suite(name)
+            if a.timeout:
+                for part in t["parts"]:
+                    part["timeout_s"] = a.timeout
             p = make_plan(a, t["mem_target_mb"])
-            n, known, est = estimate_s(t, p["jobs"], a)
+            n, known, est = estimate_s(t, p["jobs"], a, have_runs=have_runs)
             print(f"{name:17s} {n:4d} runs  ~{est / 3600:5.1f} h at -j{p['jobs']} x {p['mem_limit_mb']} MB ({known} of {n} "
                   f"timed from the reference, the rest at the timeout)\n    {t['description']}\n"
                   f"    configurations: {' '.join(suite_configs(t))}")
@@ -699,13 +898,15 @@ def main():
     if a.command == "plan":
         p = make_plan(a, s["mem_target_mb"])
         print_plan(p)
-        n, known, est = estimate_s(s, p["jobs"], a)
-        print(f"Suite {s['name']}: {n} runs ({known} timed from the reference, the rest at the timeout), "
+        n, known, est = estimate_s(s, p["jobs"], a, have_runs=have_runs)
+        extra = f" (after skipping cells settled in {len(a.have)} --have file(s))" if a.have else ""
+        print(f"Suite {s['name']}: {n} runs{extra} ({known} timed from the reference, the rest at the timeout), "
               f"roughly {est / 3600:.1f} h of wall time at the plan's jobs")
         for i, part in enumerate(s["parts"], 1):
+            orig_i = part.get("part_index", i)
             pp = part_plan(a, s, part, p)
-            if pp is not p:
-                print(f"  part {i} ({' '.join(part['configs'])}; {part['proofs']}): {part['timeout_s']} s, "
+            if pp is not p or a.parts:
+                print(f"  part {orig_i} ({' '.join(part['configs'])}; {part['proofs']}): {part['timeout_s']} s, "
                       f"{pp['jobs']} job(s) x {pp['mem_limit_mb']} MB")
         return 0
     ok, variants, need_build = check(s, a, quiet=a.command not in ("all", "check"))
@@ -719,9 +920,9 @@ def main():
             return 0
     p = make_plan(a, s["mem_target_mb"])
     print_plan(p)
-    n, known, est = estimate_s(s, p["jobs"], a)
+    n, known, est = estimate_s(s, p["jobs"], a, have_runs=have_runs)
     log(f"suite {s['name']}: {n} runs, roughly {est / 60:.0f} min at -j{p['jobs']} on the reference machine's timings")
-    run(a, s, p)
+    run(a, s, p, have_runs=have_runs)
     return 0
 
 

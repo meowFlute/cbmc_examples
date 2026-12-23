@@ -75,3 +75,112 @@ The following arguments in the draft were checked and needed no mathematical cor
 ### 3.2 Table 6 (`tables/tab_foc_hard.tex`) and §6.2: isolating commutative matching on classic refinement
 - **Issue:** Table 6's caption states that the *without*/*with* commutative columns isolate what commutative matching contributes on top of each kind of refinement, but Column 3 used `S2-refine-cad` (*tuned* refinement without commutative) while Column 4 used `Rucci-cad` (which dropped the three loop-tuning flags `--max-node-refinement 24 --refine-trivial-bypass --refine-topo-taint`, used the prototype binary, and was labeled `"Refinement with commutative"`, a name Table 1 assigns to `Rucc` *without* `--refine-int-point`).
 - **Edit:** Switched Column 4 in `gen_foc_hard()` (`scripts/generate_tables.py`) to `("P", 10, "S-refine-cad")` (*Tuned refin. with commutative*, already present in `runs/paper-v1` part 10: Clarke `1298 s`, $q$-loop `71 s`, `5/6` proved) so Columns 3 and 4 differ only in commutative matching, and updated the Clarke timing reference in `sections/06_untangle.tex` from "22--29 minutes for classic refinement" to "about 22 minutes for tuned refinement".
+
+
+---
+
+## 4. Full-Manuscript Review: Factual & Data-vs-Text Items (Open — For Orchestrator)
+
+> **Status note:** Sections 1–3 above were applied in commit `553ba1c`, and the §2.2 zero-divisor follow-up found and fixed `--refine-dyadic`'s `approx_cache` bug in `cand/upstream-superset` commit `7d35720086` (`doc/paper/review-followup-div0.md`). Sections 4–6 below list the remaining manuscript items across `main.tex`, `sections/01`–`10`, `scripts/generate_tables.py`, and `refs.bib`.
+
+### R1. FOC proof count (`46 + 20 + 3 proofs`) double-counts subsets and misdescribes one-sided UB harnesses
+- **Where:** `sections/02_examples.tex` (§2.3 heading and bullet list, lines 17–23).
+- **Issue:**
+  1. Writing `(46 + 20 + 3 proofs)` next to `Blinky (6 proofs)` and `UAV (14 proofs)` reads as 69 distinct FOC proofs, whereas `test/cbmc/proofs/foc_*` contains **46 proof harnesses total** (`6 + 14 + 46 = 66` harnesses across the repository).
+  2. The **20 real-arithmetic cones** and **3 uncut whole-step proofs** are subsets of those 46 harnesses recompiled with `FOC_MUL_UF=0` (and the 3 uncut step proofs *with* UF are counted both inside the 46 and again in `+ 3`).
+  3. The first bullet says *"46 abstracted proofs. Multiplication and division are replaced on both sides by the same uninterpreted function..."*, which does not apply to all 46: 11 of the 46 (`foc_30_hand_ub_strict` and `foc_30a`–`foc_30j`) are one-sided undefined-behavior checks on the hand code alone, `foc_02l_mul_commutes` is a standalone commutativity check, `foc_02k_mul_uf_facts` checks UF helper assumptions, and `foc_20a_hand_glue` checks hand glue.
+  4. Nowhere in the paper is the 46-harness abstracted result reported (`44/46` proved in `runs/paper-v1` part 3 under both `S-eager-cad` and `S-dyadic-cad`, failing only the two large uncut whole-step proofs `foc_10_step_modes` and `foc_10b_step_idq`).
+- **Action:** Change the §2.3 heading to `(46 proofs; 20 cones + 3 whole steps also run with real arithmetic)` (or `(46 harnesses)`), break down the 46 harnesses accurately (equivalence cones, 3 uncut whole steps, init/helper/glue proofs, and 11 hand-code UB proofs), state the `44/46` abstracted result, and present the `20 + 3` real-arithmetic runs clearly as `FOC_MUL_UF=0` rebuilds of those subsets.
+
+### R2. Uncut whole-step claims overstate failure on `foc_11` (UF vs. real) and budget scope (`3600 s / 8 GB`)
+- **Where:** `sections/06_untangle.tex` (§6.4, lines 29–34).
+- **Issue:**
+  1. Line 32 states: *"The third, FOC's combined inverse Park and Clarke step, is proved **only** by dyadic refinement with CaDiCaL, in 138\,s."* That holds **only with real 64-bit multiplication** (`runs/paper-v1` part 6: `S-dyadic-cad` `137.7 s`, `S-eager-cad` and `S-refine-cad` TO at 900 s). *With* the multiplication abstraction (`runs/paper-v1` parts 3 & 5; dataset `A` parts 5 & 7), *every* configuration—including stock CBMC (`351–669 s`), `Bit-blast + sharing` (`125.6 s`), `Tuned refinement + commutative` (`130.0 s`), and `Dyadic` (`111.4 s`)—proves `foc_11_step_invpark_clarke`.
+  2. Line 31 states: *"Every configuration in this paper fails on the uncut whole-step proofs... and the two FOC ones still fail with the multiplication abstraction, an hour and 8\,GB."* In `runs/paper-v1` (parts 1, 3, 5, 6), the integrated `S-*` configurations were only run at **900 s and 2000 MB** (`S-dyadic-cad` hit 2000 MB on `foc_10_step_modes` in `9.9 s`); only the earlier baseline suite (`O` parts 1 & 5: `A`, `Ap-cad`, `Ax-cad`, `Bzb`, `D`, `Ruc`) ran `foc_10_step_modes` and `foc_10b_step_idq` at `3600 s / 8000 MB`, and `uav_20_master_inductive` was only run at `900 s / 2000 MB`.
+- **Action:** Specify *"with real multiplication"* for the `138 s` `foc_11` claim (noting that all configurations prove `foc_11` under the multiplication abstraction), and state the exact budgets used (`900 s / 2000 MB` for all configurations on `uav_20`, `foc_10`, `foc_10b`, plus `3600 s / 8000 MB` for the baseline configurations on `foc_10` and `foc_10b` with UF).
+
+### R3. Update branch commit / `D4` description and complete binary provenance
+- **Where:** `sections/07_superset.tex` (§7.1, lines 11–16) and `sections/08_guidelines.tex` (Table 8 caption, line 20).
+- **Issue:**
+  1. Commit `7d35720086` on `cand/upstream-superset` extended `D4` so `--refine-dyadic`'s `approx_cache` also refuses to share integer `/` and `%` without a constant-true divisor literal (`doc/paper/review-followup-div0.md`). §7.1 line 11 currently describes `D4` only for invalid rounding modes, and Table 8 cites `47639f8d83` as the branch tip.
+  2. §7.1's *"Which binary produced which number"* omits several columns: `Tuned refinement + commutative` uses the split build (`S2-refine-comm-cad`, `47639f8d83`) in Table 2 and Table 5 row 1, and the frozen build (`S-refine-cad`, `cec8aa5998`) in Table 5 row 2, Table 6, and Table 7; `Refin. + comm. + int. points` (`Rucci-cad`, Table 3) also comes from prototype `f34cf82a77`; `Upstream refinement` (`Ru`, Table 2) and `Dyadic without commutative (baseline)` (`D`, Table 4) come from dataset `A` (`26410a4c15` and `b9dcf50190`); and Table 4's `XD-*` rows come from `paper-v1/basis-experiments` (`304ebf3fb7`).
+  3. Also check `scripts/generate_tables.py` lines 224–225 (`gen_solvers()`): the CaDiCaL `"CBMC, bit-blast + sharing"` row currently pulls `("A", 2, "Ax-cad")` instead of `("P", 1, "S-eager-cad")` (both prove `6/10` on `UAV_HARD`, so switching the CaDiCaL row to `("P", 1, "S-eager-cad")` avoids an unnecessary extra binary in Table 7).
+- **Action:** Mention `7d35720086` alongside `47639f8d83` in §7.1 (noting all FOC divisions guard `den != 0`, so no frozen benchmark verdicts/timings are affected), update `D4`'s description and Table 8's commit hash, tighten the provenance paragraph in §7.1 (and add a short note to Table 1's caption that flag names match the split branch), and optionally point Table 7's `Bit-blast + sharing (CaDiCaL)` row at `("P", 1, "S-eager-cad")`.
+
+### R4. Recommend `Tuned refinement + commutative` (rather than untuned `Rucci-cad`) as second choice for Q31
+- **Where:** `sections/08_guidelines.tex` (item 5, line 11; Table 8 row 4, line 32).
+- **Issue:** Both places currently recommend *untuned* `refinement + commutative + integer points (CaD)` (`18/20`). On the integrated branch, **`Tuned refinement + commutative (CaD)`** (`S-refine-cad`) also proves `18/20` at 900 s (`runs/paper-v1` part 4) and `5/6` hard cones at 3600 s (`runs/paper-v1` part 10), and is much faster on Clarke (`1298 s` vs. `1754 s`) and $q$-loop (`71 s` vs. `199 s`).
+- **Action:** Recommend `Tuned refinement + commutative (CaD)` as the parallel/second-choice configuration for \qfmt{31} cones in §8 item 5 and Table 8 row 4 so all guidelines use the same two core refinement configurations.
+
+---
+
+## 5. Technical & Methodological Additions Reviewers Will Expect (Open — For Orchestrator)
+
+### R5. Resolve the visible `\authornote` in §2 (add architecture / cone-cut diagrams or remove note)
+- **Where:** `sections/02_examples.tex` (line 5) and `main.tex` (line 24).
+- **Issue:** The orange `[Author note: Planned addition: for each example, a figure of the model and a short description of what each block or subsystem does...]` renders in `main.pdf`.
+- **Action:** Add compact block-flow TikZ diagrams (at least for `UAV` and `FOC`) showing signal flow and where the 10 `UAV` / 20 `FOC` cone cuts sit—or, if deferring figures to a later revision, remove/comment out `\authornote{...}` before circulating.
+
+### R6. Justify compositional cone-cut soundness, state coupling, and one-sided UB checking
+- **Where:** `sections/02_examples.tex` (§2.4, lines 24–25).
+- **Issue:** §2.4 spends three sentences on cone cutting, while §5.3 later reveals two subtleties that make naive cutting non-trivial: (1) X2C's `Mult_FiP32` writes clamped `INT32_MIN` operands back into upstream `Out` fields in place, and (2) X2C blocks store differently scaled internal state than the hand code's `s_ctrl`. Reviewers will ask:
+  - How do you guarantee that every cone's entry assumptions are discharged by upstream cone assertions + initialization proofs (`*_01_init`), with no cyclic dependencies or unmodeled reads of mutated `Out` fields across cuts?
+  - Why is checking undefined behavior on the *hand code alone* sufficient when equivalence proofs use `--no-standard-checks`?
+- **Action:** Expand §2.4 by one short paragraph explaining (a) the state-coupling invariants and mechanical wiring/closure check (`test/cbmc/bench/foc_wired_closure.py` and `foc_20a_hand_glue`), and (b) why separate strict UB harnesses (`blinky_06`, `uav_30`, `foc_30*`) on the hand code pair with bit-exact two's-complement / IEEE-754 equivalence harnesses.
+
+### R7. Ground or scope the `<math.h>` and range-enclosure claims
+- **Where:** `sections/03_math.tex` (§3.8), `sections/04_dyadic.tex` (§4.3, line 20), and `sections/08_guidelines.tex` (item 6 & Table 8 row 5).
+- **Issue:** §3.8 presents unary linear envelopes and `--dyadic-libm-ulp`, §4.3 states *"On range and `<math.h>` obligations, where there is no twin operation to match and congruence never fires, enclosures are the only mechanism in this paper that makes progress"*, and §8 recommends `--refine-dyadic` with `--dyadic-libm-ulp`. However, none of the three MBD suites (`Blinky`, `UAV`, `FOC`) exercises unary linear envelopes or `--dyadic-libm-ulp` (`UAV` models `<math.h>` functions as shared uninterpreted functions on both sides).
+- **Action:** Explicitly tie the range and `<math.h>` claims in §4.3 and Table 8 to CBMC's 36-test `dyadic_refinement` regression suite (§7.3) rather than leaving readers looking for them in the MBD tables, and cite 1–2 concrete transcendental/range tests from that suite that stock CBMC's `math.c` models cannot prove.
+
+### R8. State the dyadic engine's default schedule parameters & internal hash-consing
+- **Where:** `sections/03_math.tex` (§3.5, line 66–69; §3.8, lines 117–126).
+- **Issue:**
+  1. §3.7 gives exact defaults for tuned classic refinement (`24` point lemmas, constants $0, \pm 1, 2^k$), but §3.8 omits the dyadic refinement schedule parameters (`3` initial prefix bits, `3` bits per split step, and the binary-operation split caps before exact-circuit fallback, e.g., `12` for 32-bit float `+/-` and `16` for `*/÷`, `24`/`48` at 64-bit).
+  2. Both `--refine-congruence` and `--refine-dyadic` already perform internal literal-level structural sharing (`approximation_cache` / `approx_cache`) on abstracted operations, whereas `--share-float-ops` adds sharing for non-abstracted bit-blasted operations and typecasts. Without stating this in §3.5, Table 1 makes `Tuned refinement` (which omits `--share-float-ops`) look as if it lacks structural sharing on multipliers.
+- **Action:** Add one sentence in §3.8 giving the dyadic split defaults and caps, and one sentence in §3.5 clarifying internal approximation sharing vs. `--share-float-ops`.
+
+### R9. Missing control cell (`--`) in Table 5 and exact baseline solver versions in §6.3 / Table 7
+- **Where:** `tables/tab_ekf.tex` / `scripts/generate_tables.py` (`gen_ekf()`), `sections/06_untangle.tex` (§6.3), `sections/09_related.tex` (line 17).
+- **Issue:**
+  1. In Table 5 (`tab_ekf.tex`), `Dyadic without comm. (CaD)` proves the 3600 s NaN-tolerant EKF in `1089 s` (row 2), but row 1 (`Default harness (900 s)`) has `--` (not run) right next to `Dyadic with comm. (CaD)` = `TO`. Completing or explaining that cell removes a conspicuous gap in the $2 \times 2$ EKF ablation. *(Optional 15-min control run on Ryzen, or note why omitted if Ryzen is unavailable.)*
+  2. In Table 7 (`tab_solvers.tex`), `CBMC, tuned refinement + commutative (CaDiCaL)` (`7/10`) is shown on the NaN-tolerant harness because `paper-v1` part 2 ran before the split; add a brief note in §6.3 or Table 7's caption explaining why `+ commutative` appears there (or run `S2-refine-cad` on NaN-tolerant `UAV_HARD`).
+  3. Exact versions of the baseline solvers are recorded in `runs/paper-v1/results.json` and `runs/Ryzen-7-5800X-8-8c16t-30g-20261220-0819/results.json` (`machine.tools` / `cbmc_binaries`) but never stated in the paper: **CBMC 6.11.0** (`develop` `a48c7a531c`), **MiniSat 2.2.1**, **CaDiCaL 3.0.0**, **Bitwuzla 0.11.1**, **cvc5 1.3.2**, **MathSAT5 5.6.20**, and **Z3 4.13.3**.
+- **Action:** Report the exact version of every SAT/SMT solver in §6.3 (or §3.9 + §6.3), explain the `+ commutative` row in Table 7, and either fill or explain the `--` cell in Table 5.
+
+---
+
+## 6. Bibliography & LaTeX Polish (Open — For Orchestrator)
+
+### R10. Fix integer-to-integer wavelet citation in §10.3 (`DS98` $\to$ Calderbank et al. 1998)
+- **Where:** `sections/10_conclusion.tex` (line 20) and `refs.bib`.
+- **Issue:** §10.3 cites `\cite{DS98}` (Daubechies & Sweldens, *"Factoring Wavelet Transforms into Lifting Steps"*, *JFAA* 1998, which factors real-valued wavelets) for *"integer-to-integer wavelet monitors"*. Integer-to-integer lifting wavelets were introduced in the companion paper by **A. R. Calderbank, I. Daubechies, W. Sweldens, and B.-L. Yeo**, *"Wavelet Transforms That Map Integers to Integers"*, *Applied and Computational Harmonic Analysis*, vol. 5, no. 3, pp. 332–369, 1998 (already listed in `doc/foundations/dyadic_mra_theory.md` ref #12).
+- **Action:** Add `@article{CDSY98, ...}` to `refs.bib` and cite `\cite{CDSY98}` (or `\cite{DS98,CDSY98}`) in `sections/10_conclusion.tex`.
+
+### R11. Clean up `refs.bib` entries (`BSS19`, `MBD+18`, `Bie+24`, `BCF+06`, field consistency)
+- **Where:** `refs.bib`, `sections/03_math.tex`.
+- **Issue:**
+  1. `BSS19` (Brain, Schanda, Sun, TACAS 2019) and `MBD+18` (Muller et al., *Handbook of Floating-Point Arithmetic*, 2018) are uncited in the `.tex` files; citing `BSS19` in §3.2 (floating-point bit-blasting) and `MBD+18` in §3.8 (monotonicity of IEEE-754 rounding and ULPs) puts both to good use (or remove them if unneeded).
+  2. `sections/03_math.tex` line 168 writes `CaDiCaL~3.0~\cite{Bie+24}` while `Bie+24` is titled `{CaDiCaL} 2.0` (CAV 2024)—clarify as `CaDiCaL~3.0~\cite{Bie+24}` with version 3.0.0 noted in the solver list, or add a `note` if desired.
+  3. In `BCF+06` (`refs.bib:12`), `{SMT(EUF $\cup$ T)}` has unformatted `T` (change to `{SMT($\mathcal{EUF} \cup \mathcal{T}$)}` or `{SMT(EUF $\cup$ $\mathcal{T}$)}`).
+  4. Standardize missing `pages` / `volume` / `publisher` fields across `@inproceedings` and `@article` entries before submission.
+
+### R12. Fix remaining LaTeX overfull/underfull boxes, forward-reference cues, and repository URLs
+- **Where:** `main.tex`, `scripts/generate_tables.py` (`gen_ekf()`), `sections/04_dyadic.tex` (§§4.3–4.4), `sections/07_superset.tex` (line 12).
+- **Issue:**
+  1. `main.log` has two `Overfull \hbox` warnings:
+     - `tables/tab_ekf.tex` (`4.79pt too wide`): change `\setlength{\tabcolsep}{3pt}` to `2.5pt` (or wrap in `\resizebox{\textwidth}{!}{...}`) in `gen_ekf()`.
+     - `sections/07_superset.tex` line 12 (`8.54pt too wide` on `\texttt{paper-v1/basis-experiments}`): reword slightly so the monospace tag does not protrude into the margin.
+  2. `main.bbl` has two `Underfull \hbox` warnings (`badness 3668` and `4341`) on the `glibc-math` URL; loading `\usepackage{xurl}` before `hyperref` in `main.tex` allows clean URL line breaks.
+  3. `sections/04_dyadic.tex` (§§4.3–4.4) forward-references Tables 2, 3, 5, and 7 two to six pages before they appear; adding section pointers on first mention (e.g., `(Section~\ref{sec:fruit}, Table~\ref{tab:uav})`) tells readers those tables appear in the later empirical sections.
+  4. Add the concrete public repository URLs / Zenodo archival DOI (or anonymize if targeting a double-blind venue) where `main.tex` and `sections/02_examples.tex` say *"the accompanying public repositories"*.
+
+---
+
+## 7. Orchestrator Verification Checklist
+
+After implementing `R1`–`R12`:
+1. Run `make -C doc/paper all` and confirm exit code `0`.
+2. Check `grep -E "Overfull|Undefined|Multiply" doc/paper/main.log` returns no matches.
+3. Confirm every table number in `doc/paper/tables/*.tex` is generated unmodified by `doc/paper/scripts/generate_tables.py` from `test/cbmc/bench/runs/*/results.json`.
+4. Confirm every commit hash, solver version, and proof count in `sections/*.tex` matches `test/cbmc/bench/build_variants.sh`, `test/cbmc/proofs/`, and `runs/paper-v1/results.json`.

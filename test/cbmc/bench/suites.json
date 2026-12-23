@@ -489,5 +489,47 @@
    }
   ],
   "reference": []
+ },
+ "paper-v1-gaps": {
+  "description": "Gap-filling suite to close every empty cell and budget asymmetry left after paper-v1 and paper-v1-controls: (1) S-dyadic-nocomm-cad on the 10 hard UAV proofs (fills the missing default-harness EKF cell in Table 5); (2) S2-refine-cad and S-dyadic-nocomm-cad on the 10 hard NaN-tolerant UAV proofs (Table 7 control without commutative matching); (3) XD on the 20 real-arithmetic FOC cones (uncommuted FOC baseline for Table 4); (4) S-eager-cad, S-refine-cad, and S-dyadic-cad at 3600 s / 8000 MB on the uncut whole-step proofs foc_10_step_modes, foc_10b_step_idq, and uav_20_master_inductive.",
+  "timeout_s": 900,
+  "parts": [
+   {
+    "configs": [
+     "S-dyadic-nocomm-cad"
+    ],
+    "proofs": "uav_0[2-4]_*,uav_1[0-6]_*"
+   },
+   {
+    "configs": [
+     "S2-refine-cad",
+     "S-dyadic-nocomm-cad"
+    ],
+    "proofs": "uav_0[2-4]_*,uav_1[0-6]_*",
+    "flags": [
+     "--nan-tolerant"
+    ]
+   },
+   {
+    "configs": [
+     "XD"
+    ],
+    "proofs": "foc_02g_q31_mul,foc_02h_q31_gain,foc_03*,foc_04*,foc_10[acdefg]_*,foc_11[ab]_*,foc_12[a-c]_*,foc_13*,foc_14*,foc_15*",
+    "flags": [
+     "--foc-real-arith"
+    ]
+   },
+   {
+    "configs": [
+     "S-eager-cad",
+     "S-refine-cad",
+     "S-dyadic-cad"
+    ],
+    "proofs": "foc_10_step_modes,foc_10b_step_idq,uav_20_master_inductive",
+    "timeout_s": 3600,
+    "mem_target_mb": 8000
+   }
+  ],
+  "reference": []
  }
 }

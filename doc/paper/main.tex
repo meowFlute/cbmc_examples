@@ -12,6 +12,9 @@
 \usepackage{graphicx}
 \usepackage{enumitem}
 \usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xurl}
 \usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!45!black,urlcolor=blue!70!black]{hyperref}
 
 % Portable semantic macros (easy to swap documentclass for STTT / FMSD / SCP)
@@ -22,7 +25,6 @@
 \newcommand{\err}{\textcolor{orange!75!black}{ERR}}
 \newcommand{\llbracket}{[\![}
 \newcommand{\rrbracket}{]\!]}
-\newcommand{\authornote}[1]{\par\noindent\textcolor{orange!80!black}{\textbf{[Author note:} #1\textbf{]}}\par}
 \theoremstyle{plain}
 \newtheorem{theorem}{Theorem}
 \newtheorem{lemma}{Lemma}
@@ -36,7 +38,7 @@
 \title{Proving Hand-Written Controller Code Equivalent to Model-Generated Code:\\
 A Journey Through Abstraction Refinement in CBMC}
 
-\author{Scott Christensen\\Independent researcher\thanks{Second draft, December 2026. Benchmarks, tools and proofs: the \texttt{paper-v1} data set and tags in the accompanying public repositories, plus the post-freeze \texttt{paper-v1-controls} runs.}}
+\author{Scott Christensen\\Independent researcher\thanks{Second draft, December 2026. Benchmarks, tools and proofs: the \texttt{paper-v1} data set and tags at \url{https://github.com/meowFlute/cbmc_examples} and \url{https://github.com/meowFlute/cbmc}, plus the post-freeze \texttt{paper-v1-controls} runs.}}
 
 \date{Second Draft --- December 22, 2026}
 

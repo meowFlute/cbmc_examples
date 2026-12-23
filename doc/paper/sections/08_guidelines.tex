@@ -8,8 +8,8 @@ The practical result of the journey is a set of guidelines, organized by what a 
   \item \textbf{Run a small portfolio, not one configuration.} No configuration wins everywhere, and the losers usually fail by timing out rather than by being slow. Running two or three configurations in parallel and taking the first answer is cheaper than tuning one.
   \item \textbf{\texttt{float32} code with the same operation order on both sides} (the \textsc{UAV} subsystems): run dyadic intervals with MiniSat (10 of 10 hard proofs) alongside tuned refinement with CaDiCaL (9 of 10), \emph{with commutative matching off}. Matching costs the EKF proof under both.
   \item \textbf{Code where the rewrite swapped operands} of products or sums: turn on commutative matching (\flag{--refine-congruence-comm}, or the dyadic engine's default), but only for those cones. With integer arithmetic, add integer point lemmas (\flag{--refine-int-point}); without them the matching lemmas arrive too late.
-  \item \textbf{Fixed-point \qfmt{31} code with genuine multiplies} (the \textsc{FOC} cones): dyadic intervals with commutative matching and CaDiCaL proved all 20 cones within 15 minutes each and all six hard cones within an hour. Refinement with commutative matching and integer points (CaDiCaL) is the second choice (18 of 20); it never proved the filter cone.
-  \item \textbf{Range and \texttt{<math.h>} properties}: use dyadic intervals, with \flag{--dyadic-libm-ulp} set to the target library's documented accuracy (0 for a correctly rounded library). Here there is no twin operation to match, and enclosures are the only mechanism that helps.
+  \item \textbf{Fixed-point \qfmt{31} code with genuine multiplies} (the \textsc{FOC} cones): dyadic intervals with commutative matching and CaDiCaL proved all 20 cones within 15 minutes each and all six hard cones within an hour. Tuned refinement with commutative matching (CaDiCaL) is the second choice: it also proves 18 of 20 cones at 900\,s and 5 of 6 hard cones at 3600\,s (faster than the untuned prototype on Clarke, 1298\,s vs.\ 1754\,s, and the $q$-loop, 71\,s vs.\ 199\,s), though it never proves the speed filters.
+  \item \textbf{Range and \texttt{<math.h>} properties}: use dyadic intervals, with \flag{--dyadic-libm-ulp} set to the target library's documented accuracy (0 for a correctly rounded library). Here there is no twin operation to match, and enclosures are the only mechanism that helps (exercised by the \texttt{dyadic\_refinement} regression suite rather than the MBD benchmarks; Section~\ref{sec:dyadic}).
   \item \textbf{When a cone will not prove, find out why before tuning.} Run both implementations natively on random inputs with edge values and compare intermediate values (Section~\ref{sec:fruit}). In minutes this separates a real bug, a commuted product, a different clamp or a different scaling, and tells you which mechanism to reach for.
   \item \textbf{For a small operator fact the solver cannot prove}, such as the symmetry of a 16-bit multiplier, evaluate the solver's own circuit exhaustively instead (Section~\ref{sec:fruit}).
 \end{enumerate}
@@ -19,7 +19,7 @@ Table~\ref{tab:decision-matrix} condenses these into one page.
 \begin{table*}[t]
 \centering
 \small
-\caption{What to run, by the kind of code a proof covers. All on the integrated branch (\commit{47639f8d83}); ``CaD'' = \flag{--sat-solver cadical}.}
+\caption{What to run, by the kind of code a proof covers. All on the integrated branch (\commit{7d35720086}); ``CaD'' = \flag{--sat-solver cadical}.}
 \label{tab:decision-matrix}
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}>{\raggedright\arraybackslash}X}
 \toprule
@@ -31,9 +31,9 @@ Any controller step & Cut into cones first; separate undefined-behavior proof on
 \addlinespace
 Swapped operands & Add commutative matching for these cones only; plus integer point lemmas for integer code & Matching proves inverse Park, voltage limiter, $q$-loop; useless without integer points (Table~\ref{tab:foc-real}) \\
 \addlinespace
-\qfmt{31} fixed-point with real multiplies & Dyadic intervals with matching (CaD) $\parallel$ refinement + commutative + integer points (CaD) & 20/20 and 18/20 cones; only dyadic proves the filters (Table~\ref{tab:foc-hard}) \\
+\qfmt{31} fixed-point with real multiplies & Dyadic intervals with matching (CaD) $\parallel$ tuned refinement with matching (CaD) & 20/20 and 18/20 cones (5/6 hard at 3600\,s); only dyadic proves the filters (Table~\ref{tab:foc-hard}) \\
 \addlinespace
-Ranges, \texttt{<math.h>} & Dyadic intervals with \flag{--dyadic-libm-ulp} & Only mechanism that applies when there is no twin operation \\
+Ranges, \texttt{<math.h>} & Dyadic intervals with \flag{--dyadic-libm-ulp} & Only mechanism when there is no twin operation (45-test \texttt{dyadic\_refinement} suite, Section~\ref{sec:superset}) \\
 \addlinespace
 A cone that will not prove & Native trace comparison on random inputs & Found the commuted products, clamps and scaling differences in minutes \\
 \bottomrule
