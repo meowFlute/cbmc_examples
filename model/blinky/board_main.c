@@ -6,7 +6,7 @@
  * Parts for the Blinky board:
  *   LED  on PB5 : records edge timestamps (simulated ns)
  *   BUSY on PB4 : firmware raises it while the X2C step runs; the part tracks the
- *                 longest busy time and flags overruns of the tick period
+ *                 mean and longest busy time and flags overruns of the tick period
  *
  * Usage: board_blinky <firmware.elf> --tick-us N --sim-ms N --expect-half-ticks N [--tol F] [--vcd out.vcd]
  *
@@ -34,6 +34,9 @@ typedef struct
     uint64_t busy_rise_ns;
     int busy_high;
     uint64_t busy_max_ns;
+    uint64_t busy_rise_cycle;
+    uint64_t busy_cycles; /* total over all steps */
+    uint64_t busy_steps;
 } board_t;
 
 static uint64_t now_ns(avr_t *avr)
@@ -61,11 +64,14 @@ static void busy_cb(struct avr_irq_t *irq, uint32_t value, void *param)
     if (value)
     {
         b->busy_rise_ns = t;
+        b->busy_rise_cycle = b->avr->cycle;
         b->busy_high = 1;
     }
     else if (b->busy_high)
     {
         b->busy_high = 0;
+        b->busy_cycles += b->avr->cycle - b->busy_rise_cycle;
+        b->busy_steps++;
         if (t - b->busy_rise_ns > b->busy_max_ns)
         {
             b->busy_max_ns = t - b->busy_rise_ns;
@@ -171,6 +177,8 @@ int main(int argc, char **argv)
     printf("edges=%u  mean half-period=%.3f ms = %.2f ticks (expect %.2f +/- %.1f%%)\n", n, half_ns / 1e6, half_ticks,
            expect_half_ticks, tol * 100.0);
     printf("longest X2C step = %.1f us (tick period %.0f us)\n", busy_us, tick_us);
+    printf("mean X2C step = %.1f cycles over %" PRIu64 " steps\n",
+           board.busy_steps ? (double)board.busy_cycles / (double)board.busy_steps : 0.0, board.busy_steps);
 
     double err = (half_ticks - expect_half_ticks) / expect_half_ticks;
     if (err < -tol || err > tol)

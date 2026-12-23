@@ -46,4 +46,6 @@ is a useful negative test of the board runner.
   -Wl,--gc-sections` drops the unused ones (RAM 7 KB -> 1 KB). Relevant when hand-coding later.
 - Scope/communicator code casts pointers to `uint32` (fine on the target, truncates on x86-64; unused here).
 - `--gc-sections` would discard simavr's `.mmcu` info section; the Makefile keeps it with `-Wl,-u,_mmcu`.
+- `--section-start=.mmcu=0x910000` keeps that section out of flash. Without it the linker puts it between `.text` and the
+  initial values of `.data`, where simavr does not expect it, and every initialized variable and table starts out wrong.
 - `avr-gcc` does not search `/usr/include`, so the simavr header is found via `-idirafter /usr/include`.

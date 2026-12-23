@@ -533,7 +533,8 @@
   "reference": []
  },
   "paper": {
-    "description": "Every benchmark run behind the tables and proof counts of the paper, and nothing else, in one command (about 90 hours of solver time in total, roughly 19 hours on 8 cores / 32 GB). Afterwards it compares each run with the paper's own results. Needs every CBMC variant plus Bitwuzla, cvc5, Z3 and MathSAT, and 8 GB per run for parts 9 to 12. The mutant checks, CBMC's own test suites and the offline diagnostics are separate scripts; see REPRODUCING.md.",
+    "description": "Every benchmark run behind the tables and proof counts of the paper, and the size and speed of the generated and the hand code, in one command (about 90 hours of solver time in total, roughly 19 hours on 8 cores / 32 GB). Afterwards it compares each run with the paper's own results. Needs every CBMC variant plus Bitwuzla, cvc5, Z3 and MathSAT, and 8 GB per run for parts 9 to 12. The mutant checks, CBMC's own test suites and the offline diagnostics are separate scripts; see REPRODUCING.md.",
+    "code_metrics": true,
     "timeout_s": 900,
     "parts": [
       {

@@ -44,7 +44,7 @@ BOARD_BIN := build/board_blinky
 
 CFLAGS_HOST := -std=gnu11 -O1 -Wall $(CTRL_DEFS_HOST) $(CTRL_INCS)
 
-CFLAGS_AVR := -std=gnu11 -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,_mmcu -Wall \
+CFLAGS_AVR := -std=gnu11 -Os -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-u,_mmcu,--section-start=.mmcu=0x910000 -Wall \
               -idirafter /usr/include -mmcu=$(MCU) -DMCU_NAME='"$(MCU)"' -DTICK_US=$(TICK_US) -DF_CPU=16000000UL \
               $(CTRL_DEFS_AVR) $(CTRL_INCS)
 

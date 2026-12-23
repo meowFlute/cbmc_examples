@@ -91,8 +91,12 @@ paper's tables and proof counts, and compares each one with the paper's results:
 test/cbmc/bench/reproduce.py --suite paper --tag paper-repro
 ```
 
-Run `check --suite paper` first: it lists the tools you must install yourself (the cbmc 6.6.0 package, cvc5, Z3 and
-MathSAT). Re-running the same command resumes. Proofs that finish close to their limit can change verdict on another
+The run starts with `model/code_metrics.py` (a minute or two), which measures the size and speed of the generated and
+the hand code and writes `code_metrics.json` next to `results.json`. Sizes depend on the compiler version, and times on
+the machine.
+
+Run `check --suite paper` first: it lists the tools you must install yourself (the cbmc 6.6.0 package, cvc5, Z3,
+MathSAT, valgrind, numpy, scipy, avr-gcc, avr-libc and libsimavr-dev). Re-running the same command resumes. Proofs that finish close to their limit can change verdict on another
 machine; see "Where results can differ from the reference" below. Three kinds of result in the paper are not solver
 benchmarks and have their own scripts:
 

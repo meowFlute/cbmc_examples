@@ -47,6 +47,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROOFS = HERE.parent / "proofs"
 REPO = HERE.parent.parent.parent
+CODE_METRICS = REPO / "model/code_metrics.py"  # size and speed of generated vs. hand code
 sys.path.insert(0, str(HERE))
 import machine_info  # noqa: E402
 
@@ -86,6 +87,9 @@ HINT = {
     "litani": "the litani .deb from https://github.com/awslabs/aws-build-accumulator/releases (1.29.0 on the reference)",
     "cmake": "apt install cmake", "ninja": "apt install ninja-build", "g++": "apt install g++",
     "bison": "apt install bison", "flex": "apt install flex", "ccache": "apt install ccache (optional, faster rebuilds)",
+    "valgrind": "apt install valgrind", "objdump": "apt install binutils", "taskset": "apt install util-linux",
+    "numpy/scipy": "apt install python3-numpy python3-scipy", "avr-gcc": "apt install gcc-avr",
+    "avr-libc": "apt install avr-libc", "libsimavr": "apt install libsimavr-dev",
     "curl": "apt install curl", "m4": "apt install m4", "pkg-config": "apt install pkg-config",
     "z3": "apt install z3 (4.13.3 on the reference)", "cvc5": "apt install cvc5, or a 1.3.2 release from "
           "https://github.com/cvc5/cvc5/releases", "mathsat": "download MathSAT 5.6.20 from "
@@ -122,7 +126,8 @@ def suite(name):
         mem = REF_MEM_MB if "mem_target_mb" not in d else mem
     for i, p in enumerate(parts, 1):
         p["part_index"] = i
-    return {"name": name, "description": d["description"], "parts": parts, "reference": refs, "mem_target_mb": mem}
+    return {"name": name, "description": d["description"], "parts": parts, "reference": refs, "mem_target_mb": mem,
+            "code_metrics": d.get("code_metrics", False)}
 
 
 def filter_parts(s, parts_spec):
@@ -154,7 +159,7 @@ def filter_parts(s, parts_spec):
         sys.exit(f"--parts: no parts selected for suite '{s['name']}'")
     wanted_set = set(wanted)
     selected = [p for p in s["parts"] if p.get("part_index", 0) in wanted_set]
-    return dict(s, parts=selected)
+    return dict(s, parts=selected, code_metrics=False)  # chosen parts only
 
 
 def expand(globs):
@@ -296,6 +301,14 @@ def check(s, args, quiet=False):
     need("time", "run_bench.py measures every run with /usr/bin/time")
     need("goto-cc", "builds the goto programs every configuration analyses", ref=REFERENCE["goto-cc"])
     need("litani", "`make goto` runs through it", ref=REFERENCE["litani"])
+    if s["code_metrics"]:
+        why = "model/code_metrics.py: size and speed of the generated and the hand code"
+        for t in ("valgrind", "objdump", "taskset", "avr-gcc"):
+            rows.append(("ok" if shutil.which(t) else "MISSING", t, "", why))
+        np_ok = subprocess.run([sys.executable, "-c", "import numpy, scipy"], capture_output=True).returncode == 0
+        rows.append(("ok" if np_ok else "MISSING", "numpy/scipy", "", why + " (the simulators use them)"))
+        for f, n in (("/usr/include/simavr/sim_avr.h", "libsimavr"), ("/usr/lib/avr/include/avr/io.h", "avr-libc")):
+            rows.append(("ok" if Path(f).exists() else "MISSING", n, "", why))
     if "A0" in configs:
         sysbin = os.environ.get("CBMC_SYSTEM", "/usr/bin/cbmc")
         if Path(sysbin).exists():
@@ -628,6 +641,17 @@ def write_results(out, s, plan, args, mi, started, skipped, status):
     (out / "results.json").write_text(json.dumps(doc, indent=1, sort_keys=False) + "\n")
 
 
+def run_code_metrics(args, out):
+    """Size and speed of the generated and the hand code (a minute or two), before the solvers load the machine."""
+    dest = out / "code_metrics.json"
+    if dest.exists():
+        log("code metrics: already measured, skipping")
+        return True
+    cmd = [sys.executable, str(CODE_METRICS), "--out", str(dest), "--compare", str(CODE_METRICS.with_suffix(".json"))]
+    log(f"code metrics: {' '.join(cmd[1:])}")
+    return args.dry_run or subprocess.run(cmd).returncode == 0
+
+
 def run(args, s, plan, have_runs=None):
     root = Path(args.root).expanduser()
     apply_env(args)
@@ -645,6 +669,9 @@ def run(args, s, plan, have_runs=None):
     have = have_runs or {}
     skipped = []
     log(f"run: suite {s['name']} -> {out}")
+    metrics_ok = run_code_metrics(args, out) if s["code_metrics"] else True
+    if not metrics_ok:
+        log("WARNING: code metrics failed (the error is above); continuing with the solver runs")
     for i, part in enumerate(s["parts"], 1):
         orig_i = part.get("part_index", i)
         var = part_variant(part)
@@ -707,11 +734,13 @@ def run(args, s, plan, have_runs=None):
     if not args.dry_run:
         remaining = missing_cells(s, have, raw_dir=out / "raw")
         total_missing = sum(len(m) for _, _, _, m in remaining)
-        status = "incomplete" if (skipped or total_missing > 0) else "complete"
+        status = "incomplete" if (skipped or total_missing > 0 or not metrics_ok) else "complete"
         write_results(out, s, plan, args, mi, started, skipped, status)
         log(f"results: {out / 'results.json'} (status: {status})")
         if status == "incomplete":
             log(f"WARNING: {total_missing} cell(s) still missing/unsettled and {len(skipped)} config(s) skipped")
+            if not metrics_ok:
+                log("WARNING: the code metrics failed; the same command with this --tag tries them again")
         if s["reference"]:
             print()
             compare_files([str(out / "results.json")], s)

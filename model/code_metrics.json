@@ -1,0 +1,117 @@
+{
+ "cpu": "Intel(R) Core(TM) i5-5250U CPU @ 1.60GHz",
+ "compiler": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+ "cflags": [
+  "-std=gnu11",
+  "-O2",
+  "-ffp-contract=off",
+  "-fno-pic",
+  "-ffunction-sections",
+  "-fdata-sections",
+  "-fno-asynchronous-unwind-tables",
+  "-w"
+ ],
+ "scenarios": {
+  "uav": [
+   "ch6_tecs",
+   "ch8",
+   "ch11_fillet"
+  ],
+  "foc": [
+   "startup",
+   "speed_steps",
+   "load_step"
+  ]
+ },
+ "models": {
+  "blinky": {
+   "steps": 14998,
+   "target": "ATmega328P at 16 MHz, simavr",
+   "versions": {
+    "generated": {
+     "code": 10156,
+     "rom": 730,
+     "ram": 1057,
+     "cycles": 2137.5,
+     "us_mean": 133.59375,
+     "us_longest": 140.9
+    },
+    "controller": {
+     "code": 2500,
+     "rom": 516,
+     "ram": 779,
+     "cycles": 2064.5,
+     "us_mean": 129.03125,
+     "us_longest": 136.3
+    },
+    "hand": {
+     "code": 612,
+     "rom": 4,
+     "ram": 12,
+     "cycles": 150.0,
+     "us_mean": 9.375,
+     "us_longest": 9.9
+    }
+   },
+   "compiler": "avr-gcc (GCC) 14.3.0"
+  },
+  "uav": {
+   "steps": 45000,
+   "versions": {
+    "generated": {
+     "code": 31439,
+     "rom": 12508,
+     "ram": 14596,
+     "ns_best": 1053.0931,
+     "ns_median": 1097.7712,
+     "instructions": 5318.11065
+    },
+    "controller": {
+     "code": 25762,
+     "rom": 3128,
+     "ram": 14532,
+     "ns_best": 1036.6824,
+     "ns_median": 1077.8319000000001,
+     "instructions": 5311.11065
+    },
+    "hand": {
+     "code": 6002,
+     "rom": 400,
+     "ram": 112,
+     "ns_best": 273.1006,
+     "ns_median": 286.8067,
+     "instructions": 1609.08325
+    }
+   }
+  },
+  "foc": {
+   "steps": 25000,
+   "versions": {
+    "generated": {
+     "code": 15068,
+     "rom": 6418,
+     "ram": 3904,
+     "ns_best": 253.4445,
+     "ns_median": 261.76615000000004,
+     "instructions": 1628.54595
+    },
+    "controller": {
+     "code": 8417,
+     "rom": 2718,
+     "ram": 3840,
+     "ns_best": 249.7101,
+     "ns_median": 262.44655,
+     "instructions": 1621.54595
+    },
+    "hand": {
+     "code": 3413,
+     "rom": 2128,
+     "ram": 72,
+     "ns_best": 242.4007,
+     "ns_median": 249.97525000000002,
+     "instructions": 1605.61845
+    }
+   }
+  }
+ }
+}
