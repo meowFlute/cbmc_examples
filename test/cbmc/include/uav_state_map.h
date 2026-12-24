@@ -13,7 +13,7 @@
  * agree when they have identical bits, or when both are NaN (NaN payloads are
  * not part of the contract; hardware and CBMC treat them differently).
  *
- * Every register is coupled bit-exactly except the four where the hand code
+ * Every register is coupled bit-exactly except the five where the hand code
  * leaves out an identity operation the model performs (x * 1.0f, x - 0.0f), so
  * a NaN may come out with a different payload:
  *   gps_last_n / gps_last_e / gps_last_course  (model stores gps * 1.0f)

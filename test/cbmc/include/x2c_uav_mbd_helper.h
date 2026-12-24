@@ -88,7 +88,8 @@ void mbd_uav_get_state(mbd_uav_state_t *s);
 /*
  * Compositional cuts (used with test/cbmc/stubs/uav_cut_*.c). Each one rewires
  * the generated model so that the blocks consuming a subsystem's outputs read
- * free values instead, which the matching hand-code stub returns too; the
+ * free values instead; the matching hand-code stub returns the same values,
+ * or any NaN where the model's value is a NaN (mbd_uav_get_cut); the
  * subsystem then drops out of the proof on both sides. Call after
  * mbd_uav_init() and before the pre-state is set (the AutoSwitch Status
  * pointers must point at the rewired In3).
@@ -117,7 +118,11 @@ typedef struct
 void mbd_uav_cut_ekf(const mbd_uav_estimate_t *cut);
 void mbd_uav_cut_estimate(const mbd_uav_estimate_t *cut);
 
-/* The values given to the last cut (for the hand-code stubs). */
+/*
+ * The hand side of the last cut (for the hand-code stubs): each value is
+ * fp-same to the model's (uav_fp_compare.h), so a NaN may have different bits
+ * on the two sides. That is exactly what the proofs behind the cut establish.
+ */
 void mbd_uav_get_cut(mbd_uav_estimate_t *cut);
 
 #endif /* X2C_UAV_MBD_HELPER_H */

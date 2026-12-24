@@ -1,6 +1,7 @@
 /*
  * Compositional cut for uav_15_step_lateral and uav_16_step_longitudinal: the
- * estimator's outputs are replaced, on both sides, by free values.
+ * estimator's outputs are replaced, on both sides, by free values: the same
+ * bits, or a NaN on each side.
  *
  * Why: guidance and both autopilot loops consume this step's estimate.
  * Without the cut, those proofs recompute the filters, the EKF and the GPS
@@ -11,14 +12,14 @@
  * calls mbd_uav_cut_estimate(), which rewires the estimate inputs of the
  * model's 11 truth/estimate selectors sel/* to it (nothing else outside est/
  * reads an estimator signal). This uav_estimator_step returns the same values
- * to the hand code.
+ * (another NaN for a NaN) to the hand code.
  *
  * Justification (assume-guarantee): uav_15/16 then prove the autopilot
- * outputs and registers equal for EVERY estimate both sides might receive.
+ * outputs and registers equal for EVERY pair of estimates that agree bit for
+ * bit or are both NaN.
  * uav_11_step_filters (p, q, r, h, Va, Vg), uav_13_step_ekf (phi, theta) and
- * uav_14_step_gps (pn, pe, chi) prove that the two estimators produce the
- * same estimate (bit for bit, or both NaN), so in particular for that one.
- * Neither implementation inspects NaN payloads.
+ * uav_14_step_gps (pn, pe, chi) prove that the two estimators produce such a
+ * pair.
  *
  * Only uav_estimator_step is replaced (the rest of uav_estimator.c is
  * compiled unchanged); the estimator's own registers are not asserted by

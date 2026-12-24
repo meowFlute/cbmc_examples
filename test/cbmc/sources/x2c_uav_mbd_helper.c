@@ -4,6 +4,7 @@
 
 #include "TableStruct.h"
 #include "X2C.h"
+#include "uav_fp_compare.h"
 
 volatile tTableStruct TheTableStruct;
 volatile tTableStruct *TableStruct = &TheTableStruct;
@@ -273,5 +274,15 @@ void mbd_uav_cut_estimate(const mbd_uav_estimate_t *cut)
 
 void mbd_uav_get_cut(mbd_uav_estimate_t *cut)
 {
-    *cut = s_cut;
+    cut->pn = uav_any_fp_same(s_cut.pn);
+    cut->pe = uav_any_fp_same(s_cut.pe);
+    cut->h = uav_any_fp_same(s_cut.h);
+    cut->va = uav_any_fp_same(s_cut.va);
+    cut->phi = uav_any_fp_same(s_cut.phi);
+    cut->theta = uav_any_fp_same(s_cut.theta);
+    cut->chi = uav_any_fp_same(s_cut.chi);
+    cut->p = uav_any_fp_same(s_cut.p);
+    cut->q = uav_any_fp_same(s_cut.q);
+    cut->r = uav_any_fp_same(s_cut.r);
+    cut->vg = uav_any_fp_same(s_cut.vg);
 }

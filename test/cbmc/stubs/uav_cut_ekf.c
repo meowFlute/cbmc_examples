@@ -1,6 +1,6 @@
 /*
  * Compositional cut for uav_14_step_gps: the attitude EKF's roll output is
- * replaced, on both sides, by one free value.
+ * replaced, on both sides, by a free value: the same bits, or a NaN on each side.
  *
  * Why: the GPS smoother consumes this step's roll estimate. Without the cut,
  * the GPS proof recomputes the whole EKF in both implementations and must
@@ -10,14 +10,12 @@
  *
  * How: the harness (UAV_CUT_EKF) picks a nondet mbd_uav_estimate_t and calls
  * mbd_uav_cut_ekf(), which rewires the model's GPS roll inputs (gps/Cos5,
- * gps/Sin5) to its phi. This uav_ekf_step hands the same phi (and theta) to
- * the hand code's GPS smoother.
+ * gps/Sin5) to its phi. This uav_ekf_step hands the same phi (and theta), or
+ * another NaN if it is a NaN, to the hand code's GPS smoother.
  *
  * Justification (assume-guarantee): uav_14 then proves the GPS outputs and
- * registers equal for EVERY roll value both smoothers might receive.
- * uav_13_step_ekf proves that the two EKFs produce the same roll (bit for bit,
- * or both NaN), so in particular for that one. Neither implementation inspects
- * NaN payloads.
+ * registers equal for EVERY pair of roll values that are the same bit for bit
+ * or both NaN. uav_13_step_ekf proves that the two EKFs produce such a pair.
  *
  * Only uav_ekf_step is replaced (the rest of uav_attitude_ekf.c is compiled
  * unchanged); the EKF's own registers are not asserted by uav_14.

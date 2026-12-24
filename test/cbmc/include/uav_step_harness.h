@@ -49,8 +49,8 @@
 #endif
 
 /* Compositional cuts (see test/cbmc/stubs/uav_cut_*.c; the proof Makefile
- * links the matching stub): the subsystem's outputs become one free value
- * shared by both sides. */
+ * links the matching stub): the subsystem's outputs become free values
+ * that are the same on both sides, or NaN on both sides. */
 #ifndef UAV_CUT_EKF
 #define UAV_CUT_EKF 0
 #endif
