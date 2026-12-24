@@ -84,26 +84,32 @@ the results). On the reference machine itself, `--local-builds` uses the builds 
 
 ## Reproducing the paper
 
-One command checks the tools, builds every CBMC variant from its pinned commit, runs all 715 benchmark runs behind the
-paper's tables and proof counts, and compares each one with the paper's results:
+Every number in the paper comes from one cbmc executable, built from the tag `paper-v2`. One command checks the tools,
+builds that executable, runs CBMC's own tests on it, and then runs everything behind the paper's tables and text:
 
 ```bash
-test/cbmc/bench/reproduce.py --suite paper --tag paper-repro
+test/cbmc/bench/reproduce.py --suite paper-v2 --tag paper-v2-repro
 ```
 
-The run starts with `model/code_metrics.py` (a minute or two), which measures the size and speed of the generated and
-the hand code and writes `code_metrics.json` next to `results.json`. Sizes depend on the compiler version, and times on
-the machine.
+In order:
 
-Run `check --suite paper` first: it lists the tools you must install yourself (the cbmc 6.6.0 package, cvc5, Z3,
-MathSAT, valgrind, numpy, scipy, avr-gcc, avr-libc and libsimavr-dev). Re-running the same command resumes. Proofs that finish close to their limit can change verdict on another
-machine; see "Where results can differ from the reference" below. Three kinds of result in the paper are not solver
-benchmarks and have their own scripts:
+1. CBMC's unit tests, core regression suite, feature tests and differential tests on that executable, with the
+   exhaustive binary16 multiplier check (`cbmc-tests.md`). If a test fails, the suite stops here.
+2. `model/code_metrics.py`: size and speed of the generated and the hand code (`code_metrics.json`). Sizes depend on the
+   compiler version, and times on the machine.
+3. All proofs, ablations and solver comparisons, the mutants of [mutants.json](mutants.json) (built from copies of the
+   hand code, so nothing in the repository changes), and repeats of the headline runs.
 
-- mutant checks: `mutant_proof.sh` and `foc_mutant_proof.sh`;
-- CBMC's own unit and regression tests: `run_superset_cbmc_tests.sh` (last section of this file);
-- the offline diagnostics: `experiments/results/x5-relation-mining` (trace mining) and
-  `experiments/results/x6-fmul-symmetry` (exhaustive multiplier check).
+The SHA-256 of the executable is stored with every run. The suite refuses to add results to a `--tag` whose runs came from
+another executable. Running the same command again resumes.
+
+Run `check --suite paper-v2` first: it lists the tools you must install yourself (the cbmc 6.6.0 package for its goto-cc,
+cvc5, Z3, MathSAT, valgrind, numpy, scipy, avr-gcc, avr-libc and libsimavr-dev). Proofs that finish close to their limit
+can change verdict on another machine; see "Where results can differ from the reference" below. The offline trace
+mining (`experiments/results/x5-relation-mining`) is the only result in the paper that this command does not repeat.
+
+The older suites below, with configurations such as `S-dyadic` or `Ruc-cad`, use several builds and belong to the older
+result sets.
 
 ## Suites
 
@@ -120,6 +126,7 @@ benchmarks and have their own scripts:
 | `all` | 460 | all of the above except `smoke` and `quick` | about 36 |
 | `superset` | 370 | S-default, S-eager-cad, S-refine(-cad), S-dyadic(-cad), S-bz on the clean upstream candidate stack: all UAV, the 10 hard UAV (NaN-tolerant), all FOC (UF), the 30 FOC cones with real arithmetic, the 3 hard FOC monoliths, Blinky; 900 s (Blinky 300 s) | at most 44 at 2 jobs (no reference timings; about 14 at 8 jobs) |
 | `paper-ryzen-final` | 702 | `superset` plus the prototype and experiment ablations (XD-comm, XD-poly, XD-shift, XD-lsb, XD-class, Rucc, Rucci, Ruc-m24, Ruc-gap, with and without CaDiCaL) on the FOC cones and the 10 hard UAV proofs, plus the `open` cells of the real-arithmetic FOC cones and `uav_13_step_ekf` at 3600 s / 8000 MB; the one-shot run for the Ryzen 7 5800X | at most 122 at 2 jobs; about 34 on 8 cores / 32 GB |
+| `paper-v2` | 1008 | **the paper**: one executable (tag `paper-v2`), plain configuration names (`sharing-cad`, `tuned-cad`, `dyadic`, ...) | at most 111; at most 32 on 8 cores / 32 GB |
 | `paper` | 715 | exactly the runs behind the paper's tables and proof counts, collected from the published result sets, each with its original time and memory limit; compared with the paper's results at the end | about 67; roughly 19 on 8 cores / 32 GB |
 | `open` | 39 | the cells no configuration settled in the reference runs (memory limit hit, or timeout everywhere), at 3600 s and up to 8000 MB per run | at most 39 at one run at a time |
 

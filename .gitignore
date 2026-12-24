@@ -19,3 +19,6 @@ mbd/uav/model/uav_ctrl.xml
 *.swp
 mbd/foc/model/*.sce
 mbd/foc/model/foc_ctrl.xml
+
+# mutated copies of the hand code (test/cbmc/bench/run_bench.py --mutants)
+test/cbmc/bench/mutant-builds/

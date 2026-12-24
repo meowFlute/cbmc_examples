@@ -1,0 +1,28 @@
+{
+ "about": "Mutants of the hand code: run_bench.py --mutants builds each proof against a copy of the hand code with one replacement. Wrong mutants must never be proved (expect FAILED); the *_commuted ones are correct and must be proved.",
+ "mutants": {
+  "uav_10_latch": {"proof": "uav_10_step_modes", "file": "uav_math.c", "expect": "FAILED",
+   "old": "*latched = (command >= threshold);", "new": "*latched = (command > threshold);"},
+  "uav_12_washout": {"proof": "uav_12_step_rudder", "file": "uav_autopilot.c", "expect": "FAILED",
+   "old": "    y = y + (YAW_DAMPER_B1 * r);\n    y = y - (YAW_DAMPER_A0 * ap->yaw_out_old);",
+   "new": "    y = y + ((YAW_DAMPER_B1 * r) - (YAW_DAMPER_A0 * ap->yaw_out_old));"},
+  "uav_13_ekf_term": {"proof": "uav_13_step_ekf", "file": "uav_attitude_ekf.c", "expect": "FAILED",
+   "old": "const float pred = m->h + (m->c_theta * (b->theta - lin->theta));", "new": "const float pred = m->h;"},
+  "uav_14_gps": {"proof": "uav_14_step_gps", "file": "uav_gps_smoother.c", "expect": "FAILED",
+   "old": "uav_safe_div(tan_phi, vg_floor) * UAV_GRAVITY", "new": "uav_safe_div(tan_phi * UAV_GRAVITY, vg_floor)"},
+  "foc_10f_park_cos_sin": {"proof": "foc_10f_step_park", "file": "foc_transforms.c", "expect": "FAILED",
+   "old": "q31_mul(in.alpha, sc.cos)", "new": "q31_mul(in.alpha, sc.sin)"},
+  "foc_11a_invpark_cos_sin": {"proof": "foc_11a_step_invpark", "file": "foc_transforms.c", "expect": "FAILED",
+   "old": "q31_mul(sc.cos, in.q)", "new": "q31_mul(sc.sin, in.q)"},
+  "foc_11a_invpark_d_q": {"proof": "foc_11a_step_invpark", "file": "foc_transforms.c", "expect": "FAILED",
+   "old": "q31_mul(sc.sin, in.d)", "new": "q31_mul(sc.sin, in.q)"},
+  "foc_11a_invpark_commuted": {"proof": "foc_11a_step_invpark", "file": "foc_transforms.c", "expect": "SUCCESS",
+   "old": "q31_mul(sc.sin, in.d)", "new": "q31_mul(in.d, sc.sin)"},
+  "foc_14_vlim_q_d": {"proof": "foc_14_step_vlim", "file": "foc_modulation.c", "expect": "FAILED",
+   "old": "q31_mul(factor, v.q)", "new": "q31_mul(factor, v.d)"},
+  "foc_14_vlim_hypot": {"proof": "foc_14_step_vlim", "file": "foc_modulation.c", "expect": "FAILED",
+   "old": "q31_hypot(v.d, v.q)", "new": "q31_hypot(v.d, v.d)"},
+  "foc_14_vlim_commuted": {"proof": "foc_14_step_vlim", "file": "foc_modulation.c", "expect": "SUCCESS",
+   "old": "q31_mul(factor, v.q)", "new": "q31_mul(v.q, factor)"}
+ }
+}

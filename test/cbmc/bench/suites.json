@@ -702,5 +702,49 @@
       "runs/paper-v1/results.json",
       "runs/paper-v1-controls/results.json"
     ]
+  },
+  "paper-v2": {
+    "description": "Every number of the paper from ONE cbmc executable (tag paper-v2): CBMC's own tests, the size and speed of the generated and the hand code, all proofs and ablations, the mutants, and repeats of the headline runs. Needs Bitwuzla, cvc5, Z3 and MathSAT, and 8 GB per run for the 1h parts.",
+    "code_metrics": true,
+    "cbmc_tests": true,
+    "one_binary": true,
+    "timeout_s": 900,
+    "parts": [
+      {"name": "blinky", "configs": ["bitblast", "sharing-cad", "tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad"], "proofs": "blinky_*", "timeout_s": 300},
+      {"name": "mutants", "configs": ["tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad"], "proofs": "*", "flags": ["--mutants"]},
+      {"name": "mutant-class", "configs": ["dyadic-nocomm-class"], "proofs": "uav_13_ekf_term", "flags": ["--mutants"]},
+      {"name": "uav", "configs": ["bitblast", "bitblast-cad", "sharing-cad", "tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad"], "proofs": "uav_*"},
+      {"name": "uav-hard", "configs": ["sharing", "refine", "refine-cad", "refine-cong", "refine-cong-cad", "dyadic-nocomm", "dyadic-nocomm-cad", "dyadic-nocong", "dyadic-nocong-cad", "dyadic-noencl", "dyadic-noencl-cad", "dyadic-nocomm-class", "bitwuzla-bv", "cvc5-bv", "z3-bv"], "proofs": "uav_0[2-4]_*,uav_1[0-6]_*"},
+      {"name": "uav-mathsat", "configs": ["mathsat-bv"], "proofs": "uav_0[2-4]_*,uav_1[0-6]_*", "expect_error": true},
+      {"name": "uav-nan", "configs": ["tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm", "dyadic-nocomm-cad", "bitwuzla-fp", "cvc5-fp", "mathsat-fp", "z3-fp"], "proofs": "uav_0[2-4]_*,uav_1[0-6]_*", "flags": ["--nan-tolerant"]},
+      {"name": "foc-abstract", "configs": ["bitblast", "sharing-cad", "tuned-comm-cad", "dyadic-cad"], "proofs": "foc_*"},
+      {"name": "foc-real", "configs": ["sharing-cad", "refine-cong-comm-cad", "refine-cong-comm-int-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm", "dyadic-nocomm-poly", "dyadic-nocomm-shift", "dyadic-nocomm-lsb"], "proofs": "foc_02g_q31_mul,foc_02h_q31_gain,foc_03*,foc_04*,foc_10[acdefg]_*,foc_11[ab]_*,foc_12[a-c]_*,foc_13*,foc_14*,foc_15*", "flags": ["--foc-real-arith"]},
+      {"name": "uncut", "configs": ["bitblast-cad", "sharing", "refine-cong", "dyadic"], "proofs": "foc_10_step_modes,foc_10b_step_idq,foc_11_step_invpark_clarke"},
+      {"name": "uncut-real", "configs": ["sharing-cad", "tuned-comm-cad", "dyadic-cad"], "proofs": "foc_10_step_modes,foc_10b_step_idq,foc_11_step_invpark_clarke", "flags": ["--foc-real-arith"]},
+      {"name": "foc-hard-1h", "configs": ["sharing-cad", "bitwuzla-bv", "tuned-cad", "tuned-comm-cad", "refine-cong-comm-int-cad", "dyadic-nocomm-cad", "dyadic-cad"], "proofs": "foc_04_filters,foc_10d_step_clarke,foc_10f_step_park,foc_11a_step_invpark,foc_12c_step_qloop,foc_14_step_vlim", "flags": ["--foc-real-arith"], "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "ekf-1h", "configs": ["tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm", "dyadic-nocomm-cad"], "proofs": "uav_13_step_ekf", "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "ekf-nan-1h", "configs": ["tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm", "dyadic-nocomm-cad"], "proofs": "uav_13_step_ekf", "flags": ["--nan-tolerant"], "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "uncut-1h", "configs": ["bitblast", "bitblast-cad", "sharing", "sharing-cad", "refine-cong", "tuned-comm-cad", "dyadic", "dyadic-cad"], "proofs": "foc_10_step_modes,foc_10b_step_idq,uav_20_master_inductive", "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "uav-repeat2", "repeat": 2, "configs": ["tuned-cad", "dyadic", "dyadic-cad"], "proofs": "uav_0[2-4]_*,uav_1[0-6]_*"},
+      {"name": "foc-hard-1h-repeat2", "repeat": 2, "configs": ["tuned-comm-cad", "dyadic-cad"], "proofs": "foc_04_filters,foc_10d_step_clarke,foc_10f_step_park,foc_11a_step_invpark,foc_12c_step_qloop,foc_14_step_vlim", "flags": ["--foc-real-arith"], "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "uncut-1h-repeat2", "repeat": 2, "configs": ["tuned-comm-cad"], "proofs": "foc_10b_step_idq", "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "uav-repeat3", "repeat": 3, "configs": ["tuned-cad", "dyadic", "dyadic-cad"], "proofs": "uav_0[2-4]_*,uav_1[0-6]_*"},
+      {"name": "foc-hard-1h-repeat3", "repeat": 3, "configs": ["tuned-comm-cad", "dyadic-cad"], "proofs": "foc_04_filters,foc_10d_step_clarke,foc_10f_step_park,foc_11a_step_invpark,foc_12c_step_qloop,foc_14_step_vlim", "flags": ["--foc-real-arith"], "timeout_s": 3600, "mem_target_mb": 8000},
+      {"name": "uncut-1h-repeat3", "repeat": 3, "configs": ["tuned-comm-cad"], "proofs": "foc_10b_step_idq", "timeout_s": 3600, "mem_target_mb": 8000}
+    ],
+    "estimate_from": {"bitblast": "A", "bitblast-cad": "A-cad", "sharing": "Ax", "sharing-cad": "S-eager-cad", "refine": "Ru", "refine-cong": "Ruc", "refine-cong-cad": "Ruc-cad", "refine-cong-comm-cad": "Rucc-cad", "refine-cong-comm-int-cad": "Rucci-cad", "tuned-cad": "S2-refine-cad", "tuned-comm-cad": "S-refine-cad", "dyadic": "S-dyadic", "dyadic-cad": "S-dyadic-cad", "dyadic-nocomm": "D", "dyadic-nocomm-cad": "S-dyadic-nocomm-cad", "dyadic-nocong": "B", "dyadic-nocong-cad": "B-cad", "dyadic-noencl": "E", "dyadic-nocomm-poly": "XD-poly", "dyadic-nocomm-shift": "XD-shift", "dyadic-nocomm-lsb": "XD-lsb", "dyadic-nocomm-class": "XD-class", "bitwuzla-bv": "Bzb", "cvc5-bv": "Cvb", "z3-bv": "Z3b", "mathsat-bv": "Msb", "bitwuzla-fp": "S-bz", "cvc5-fp": "Cv", "mathsat-fp": "Ms", "z3-fp": "Z3"},
+    "reference": ["runs/Ryzen-7-5800X-8-8c16t-30g-20261220-0819/results.json", "runs/Ryzen-7-5800X-8-8c16t-30g-20261219-1411/results.json", "runs/paper-v1-gaps/results.json", "runs/paper-v1/results.json", "runs/paper-v1-controls/results.json"]
+  },
+  "paper-v2-smoke": {
+    "description": "Check the paper-v2 setup in a few minutes: every configuration and every kind of part of that suite on one tiny proof each (some runs are expected to time out).",
+    "one_binary": true,
+    "timeout_s": 20,
+    "parts": [
+      {"name": "smoke-uav", "configs": ["bitblast", "sharing-cad", "tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "bitblast-cad", "sharing", "refine", "refine-cad", "refine-cong", "refine-cong-cad", "dyadic-nocomm", "dyadic-nocomm-cad", "dyadic-nocong", "dyadic-nocong-cad", "dyadic-noencl", "dyadic-noencl-cad", "dyadic-nocomm-class", "bitwuzla-bv", "cvc5-bv", "z3-bv"], "proofs": "uav_04_washout_block"},
+      {"name": "smoke-mathsat", "configs": ["mathsat-bv"], "proofs": "uav_04_washout_block", "expect_error": true},
+      {"name": "smoke-nan", "configs": ["tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm", "dyadic-nocomm-cad", "bitwuzla-fp", "cvc5-fp", "mathsat-fp", "z3-fp"], "proofs": "uav_04_washout_block", "flags": ["--nan-tolerant"]},
+      {"name": "smoke-foc", "configs": ["sharing-cad", "refine-cong-comm-cad", "refine-cong-comm-int-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm", "dyadic-nocomm-poly", "dyadic-nocomm-shift", "dyadic-nocomm-lsb", "bitwuzla-bv", "tuned-cad", "dyadic-nocomm-cad"], "proofs": "foc_10f_step_park", "flags": ["--foc-real-arith"]},
+      {"name": "smoke-mutants", "configs": ["tuned-cad", "tuned-comm-cad", "dyadic", "dyadic-cad", "dyadic-nocomm-class"], "proofs": "foc_11a_*", "flags": ["--mutants"]}
+    ]
   }
 }

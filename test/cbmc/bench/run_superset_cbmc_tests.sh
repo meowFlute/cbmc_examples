@@ -47,7 +47,7 @@ KNOWN_DIFFERENT=()
 # Feature directories (shell globs relative to regression/cbmc; those that do not exist are skipped and listed).
 TARGETED=(dyadic_refinement 'share-float-ops-*' 'share-commutative-*' 'Float-div-subnormal*'
           Float-overflow-round-to-away refine-arith-symbolic-rounding Float-no-simp9 smt2-fpa-struct-float-member
-          'refine-congruence-*' 'refine-int-point*' 'refine-trivial-bypass*' 'refine-topo-taint*')
+          basis_experiments 'refine-congruence-*' 'refine-int-point*' 'refine-trivial-bypass*' 'refine-topo-taint*')
 
 die() { echo "run_superset_cbmc_tests: $*" >&2; exit 2; }
 [ -x "$CBMC" ] || die "$CBMC not found (build it: SUPERSET_TESTS=1 ROOT=$ROOT build_variants.sh superset)"
@@ -100,6 +100,8 @@ echo "superset tree: $TREE ($(git -C "$TREE" rev-parse --short=10 HEAD 2> /dev/n
 # --- unit -------------------------------------------------------------------------------------------------------
 if want unit; then
   tags=("" "[dyadic]" "[dyadic_lazy_comm]" "[fmul_symmetry]")
+  # the paper-v2 tree also has the options of the "little benefit" experiments
+  [ -d "$REG/basis_experiments" ] && tags+=("[polynorm]" "[polynorm_shifts]" "[dyadic_lsb]" "[float_class_lemmas]")
   [ "$EXHAUSTIVE" = 1 ] && tags+=("[.fmul_symmetry_exhaustive]")
   for tag in "${tags[@]}"; do
     n=${tag:-default}; n=${n//[^A-Za-z0-9_]/_}
@@ -162,10 +164,10 @@ fi
 
 # --- summary ----------------------------------------------------------------------------------------------------
 {
-  echo "# CBMC tests on the superset build"
+  echo "# CBMC's own tests"
   echo
   echo "- tree: \`$TREE\` at \`$(git -C "$TREE" rev-parse HEAD 2> /dev/null)\`"
-  echo "- cbmc: $("$CBMC" --version | head -1)"
+  echo "- cbmc: $("$CBMC" --version | head -1), sha256 $(sha256sum "$CBMC" | cut -d" " -f1)"
   echo "- host: $(nproc) CPUs, JOBS=$JOBS, $(date -Iseconds)"
   echo "- stages: $STAGES; EXHAUSTIVE=$EXHAUSTIVE"
   echo

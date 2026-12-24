@@ -30,15 +30,23 @@ results must go to their own --out file.
 division instead of their uninterpreted-function abstraction (`make
 FOC_MUL_UF=0`, gotos in gotos-real/; see proofs/Makefile-foc-defines). Same
 property, different formula: its results also need their own --out file.
+
+--mutants runs the mutants of mutants.json instead of the proofs (-p then
+matches mutant names): each is built from a copy of the hand code with one
+replacement, under --mutant-dir, with real FOC arithmetic. Nothing in the
+repository is changed, so mutants can run in parallel.
 """
 
 import argparse
 import concurrent.futures
 import fnmatch
+import functools
+import hashlib
 import json
 import os
 import re
 import resource
+import shutil
 import signal
 import subprocess
 import sys
@@ -48,6 +56,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROOFS = HERE.parent / "proofs"
+REPO = HERE.parent.parent.parent
 HOME = Path.home()
 SOLVERS = HERE / "solvers"  # SMT solver wrappers and solvers/build_bitwuzla.sh
 
@@ -248,11 +257,101 @@ def configs():
         "S-bz": (superset, ["--bitwuzla", "--fpa", "--external-smt2-solver", bitwuzla],
                  "superset build, Bitwuzla 0.11.1, SMT-LIB FP theory"),
     })
+    table.update(paper_configs(bitwuzla))
     return table
 
 
-def make_var(proof_dir, target):
-    out = subprocess.run(["make", "-s", "-C", str(proof_dir), target], capture_output=True, text=True, check=True)
+def paper_configs(bitwuzla):
+    """The paper's configurations: ONE executable (cbmc tag paper-v2), plain names, MiniSat unless the name ends in -cad."""
+    exe = binary("CBMC_PAPER", HOME / "cbmc-bench/paper-v2/build/bin/cbmc")
+    share = ["--share-float-ops", "--share-commutative"]
+    refine = ["--refine-arithmetic"]
+    cong = refine + ["--refine-congruence"]
+    comm = ["--refine-congruence-comm"]
+    points = ["--refine-int-point"]
+    tuned = cong + points + ["--max-node-refinement", "24", "--refine-trivial-bypass", "--refine-topo-taint"]
+    dyadic = ["--refine-dyadic"] + share
+    nocomm = dyadic + ["--no-dyadic-lazy-commutative"]
+    bv = ["--boolector", "--external-smt2-solver"]
+    both = {  # with MiniSat, and as <name>-cad with CaDiCaL
+        "bitblast": ([], "CBMC's default: eager bit-blasting"),
+        "sharing": (share, "bit-blasting + sharing of circuits with identical operands"),
+        "refine": (refine, "upstream --refine-arithmetic"),
+        "refine-cong": (cong, "refinement + lazy congruence"),
+        "refine-cong-comm": (cong + comm, "refinement + congruence + commutative matching"),
+        "refine-cong-comm-int": (cong + comm + points, "refine-cong-comm + integer point lemmas"),
+        "tuned": (tuned, "tuned refinement: congruence, integer points and the three schedule options"),
+        "tuned-comm": (tuned + comm, "tuned refinement + commutative matching"),
+        "dyadic": (dyadic, "dyadic intervals (congruence, commutative matching and sharing on)"),
+        "dyadic-nocomm": (nocomm, "dyadic without lazy commutative matching"),
+        "dyadic-nocong": (dyadic + ["--no-dyadic-lazy-congruence"], "dyadic without lazy congruence lemmas"),
+        "dyadic-noencl": (dyadic + ["--max-dyadic-splits", "0"],
+                          "dyadic without enclosures: lazy congruence, then exact circuits"),
+        "dyadic-nocomm-poly": (nocomm + ["--polynorm"], "dyadic-nocomm + polynomial normal form"),
+        "dyadic-nocomm-shift": (nocomm + ["--polynorm", "--polynorm-shifts"],
+                                "dyadic-nocomm-poly + shift quotient/remainder rule"),
+        "dyadic-nocomm-lsb": (nocomm + ["--dyadic-lsb-cells"], "dyadic-nocomm + exact low-bit slices"),
+        "dyadic-nocomm-class": (nocomm + ["--dyadic-class-lemmas"], "dyadic-nocomm + IEEE class lemmas up front"),
+    }
+    table = {}
+    for name, (flags, desc) in both.items():
+        table[name] = (exe, flags, desc + ", MiniSat")
+        table[name + "-cad"] = (exe, flags + ["--sat-solver", "cadical"], desc + ", CaDiCaL")
+    table.update({
+        "bitwuzla-bv": (exe, bv + [str(SOLVERS / "smt2-bv-bitwuzla.sh")], "Bitwuzla, floats bit-blasted by CBMC"),
+        "cvc5-bv": (exe, bv + [str(SOLVERS / "smt2-bv-cvc5.sh")], "cvc5, floats bit-blasted by CBMC"),
+        "mathsat-bv": (exe, ["--mathsat"], "MathSAT, floats bit-blasted by CBMC"),
+        "z3-bv": (exe, ["--z3"], "Z3, floats bit-blasted by CBMC"),
+        "bitwuzla-fp": (exe, ["--bitwuzla", "--fpa", "--external-smt2-solver", bitwuzla], "Bitwuzla, SMT-LIB FP theory"),
+        "cvc5-fp": (exe, ["--cvc5"], "cvc5, SMT-LIB FP theory"),
+        "mathsat-fp": (exe, ["--mathsat", "--fpa"], "MathSAT, SMT-LIB FP theory"),
+        "z3-fp": (exe, ["--z3", "--fpa"], "Z3, SMT-LIB FP theory"),
+    })
+    return table
+
+
+@functools.lru_cache(maxsize=None)
+def file_sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+# --- mutants ---------------------------------------------------------------------------------------------------
+MUTANTS = {}  # mutant name -> {"proof": ..., "dir": build directory, "expect": ...}, filled by build_mutant
+
+
+def load_mutants():
+    return json.loads((HERE / "mutants.json").read_text())["mutants"]
+
+
+def make_args(name):
+    """(proof directory, make overrides) of a proof or a built mutant"""
+    m = MUTANTS.get(name)
+    if m is None:
+        return PROOFS / name, []
+    d, fam = m["dir"], m["proof"].split("_")[0]
+    args = [f"HAND_{fam.upper()}_DIR={d / 'hand'}", f"GOTODIR={d / 'gotos'}", f"LOGDIR={d / 'logs'}"]
+    return PROOFS / m["proof"], args + (["FOC_MUL_UF=0"] if fam == "foc" else [])
+
+
+def build_mutant(name, spec, root):
+    """Copy the hand code, apply the one replacement, `make goto` against the copy. Returns make's result."""
+    fam = spec["proof"].split("_")[0]
+    d = Path(root).resolve() / name
+    src = REPO / "hand-code" / fam
+    shutil.copytree(src, d / "hand", dirs_exist_ok=True)
+    f = d / "hand" / spec["file"]
+    text = (src / spec["file"]).read_text()
+    if text.count(spec["old"]) != 1:
+        sys.exit(f"mutant {name}: its text occurs {text.count(spec['old'])} times in {spec['file']}, expected once")
+    f.write_text(text.replace(spec["old"], spec["new"]))
+    MUTANTS[name] = dict(spec, dir=d)
+    proof_dir, args = make_args(name)
+    return subprocess.run(["make", "-s", "-C", str(proof_dir), *args, "goto"], capture_output=True, text=True)
+
+
+def make_var(name, target):
+    proof_dir, args = make_args(name)
+    out = subprocess.run(["make", "-s", "-C", str(proof_dir), *args, target], capture_output=True, text=True, check=True)
     return out.stdout.strip()
 
 
@@ -307,12 +406,12 @@ STOP = threading.Event()
 
 def run_one(proof, cfg_name, cfg, timeout, logdir, mem_mb):
     exe, flags, _ = cfg
-    proof_dir = PROOFS / proof
+    proof_dir = make_args(proof)[0]
     log = logdir / proof / f"{cfg_name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     try:
-        args = make_var(proof_dir, "print-cbmc-args").split()
-        goto = make_var(proof_dir, "print-harness-goto")
+        args = make_var(proof, "print-cbmc-args").split()
+        goto = make_var(proof, "print-harness-goto")
     except subprocess.CalledProcessError as e:  # recorded as ERROR with make's output, not a crash of the whole run
         log.write_text(f"# make print-cbmc-args / print-harness-goto failed in {proof_dir}\n{e.stdout}{e.stderr}")
         return {"proof": proof, "config": cfg_name, "binary": cfg[0], "flags": cfg[1], "timeout_s": timeout,
@@ -343,7 +442,7 @@ def run_one(proof, cfg_name, cfg, timeout, logdir, mem_mb):
                 RUNNING.discard(proc.pid)
     wall = time.monotonic() - t0
     text = log.read_text(errors="replace")
-    rec = {"proof": proof, "config": cfg_name, "binary": exe, "flags": flags, "timeout_s": timeout,
+    rec = {"proof": proof, "config": cfg_name, "binary": exe, "binary_sha256": file_sha256(exe), "flags": flags, "timeout_s": timeout,
            "wall_s": round(wall, 2), "rc": rc, "mem_limit_mb": mem_mb, "date": time.strftime("%Y-%m-%d %H:%M:%S"), "log": str(log)}
     rec.update(parse_log(text))
     m = re.search(r"BENCH_TIME ([0-9.]+) ([0-9]+)", text)
@@ -414,6 +513,8 @@ def main():
                     help="use the NaN-tolerant harness variant (make UAV_NAN_TOLERANT=1); needs its own --out")
     ap.add_argument("--foc-real-arith", action="store_true",
                     help="FOC proofs with real * and / instead of the UF abstraction (make FOC_MUL_UF=0); needs its own --out")
+    ap.add_argument("--mutants", action="store_true", help="run the mutants of mutants.json (-p matches their names)")
+    ap.add_argument("--mutant-dir", default=str(HERE / "mutant-builds"), help="where the mutated copies are built")
     ap.add_argument("--list-configs", action="store_true")
     a = ap.parse_args()
 
@@ -442,14 +543,24 @@ def main():
     globs = [g.strip() for g in a.proofs.split(",")]
     proofs = sorted(d.name for d in PROOFS.iterdir()
                     if (d / "cbmc-proof.txt").exists() and any(fnmatch.fnmatch(d.name, g) for g in globs))
+    if a.mutants:
+        if Path(a.out).resolve() == (HERE / "results.json").resolve():
+            sys.exit("--mutants are not the proofs: give them their own --out (and --markdown, --logdir)")
+        specs = load_mutants()
+        proofs = sorted(m for m in specs if any(fnmatch.fnmatch(m, g) for g in globs))
 
     out = Path(a.out)
     results = json.loads(out.read_text()) if out.exists() else {}
     lock = threading.Lock()
 
+    if a.mutants and a.no_goto:
+        sys.exit("--mutants always builds its copies: drop --no-goto")
     if not a.no_goto:
         for p in proofs:
-            r = subprocess.run(["make", "-s", "-C", str(PROOFS / p), "goto"], capture_output=True, text=True)
+            if a.mutants:
+                r = build_mutant(p, specs[p], a.mutant_dir)
+            else:
+                r = subprocess.run(["make", "-s", "-C", str(PROOFS / p), "goto"], capture_output=True, text=True)
             if r.returncode:
                 tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-15:])
                 print(f"error: `make goto` failed in proofs/{p} (exit {r.returncode}); its last lines:\n{tail}",
@@ -472,12 +583,23 @@ def main():
             rec["harness"] = "nan-tolerant"
         if a.foc_real_arith:
             rec["arith"] = "real"
+        if a.mutants:
+            rec["variant"] = "mutant"
+            rec["expect"] = specs[p]["expect"]
         with lock:
             results[f"{p}|{c}"] = rec
             out.write_text(json.dumps(results, indent=1, sort_keys=True))
             write_markdown(results, Path(a.markdown), table)
             print(f"{p:28s} {c:7s} {fmt_cell(rec)}", flush=True)
 
+    def stop(signum, _frame):  # `kill` or a closed terminal: stop the cbmc runs too, as Ctrl-C does
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        if signal.getsignal(sig) != signal.SIG_IGN:  # nohup: a closed terminal must not stop the run
+            signal.signal(sig, stop)
     ex = concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs)
     futures = [ex.submit(task, j) for j in jobs]
     try:

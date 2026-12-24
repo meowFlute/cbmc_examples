@@ -39,6 +39,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -67,11 +68,16 @@ for v, cs in {
     "smt2fix": "Bz Cv Ms Msa Z3",
     "superset": "S-default S-eager S-refine S-dyadic S-bz S-bzb",
     "superset-cad": "S-default-cad S-eager-cad S-refine-cad S-dyadic-cad S-dyadic-nocomm-cad",
+    "paper-v2": " ".join(c + s for c in "bitblast sharing refine refine-cong refine-cong-comm refine-cong-comm-int tuned "
+                         "tuned-comm dyadic dyadic-nocomm dyadic-nocong dyadic-noencl dyadic-nocomm-poly "
+                         "dyadic-nocomm-shift dyadic-nocomm-lsb dyadic-nocomm-class".split() for s in ("", "-cad"))
+                + " bitwuzla-bv cvc5-bv mathsat-bv z3-bv bitwuzla-fp cvc5-fp mathsat-fp z3-fp",
     "split": "S2-refine", "split-cad": "S2-refine-cad S2-refine-comm-cad",
 }.items():
     for c in cs.split():
         VARIANT[c] = v
-SOLVER = {"Bzb": "bitwuzla", "Bzbn": "bitwuzla", "Bz": "bitwuzla", "Cvb": "cvc5", "Cv": "cvc5",
+SOLVER = {**{f"{s}-{t}": s for s in ("bitwuzla", "cvc5", "mathsat", "z3") for t in ("bv", "fp")},
+          "Bzb": "bitwuzla", "Bzbn": "bitwuzla", "Bz": "bitwuzla", "Cvb": "cvc5", "Cv": "cvc5",
           "S-bz": "bitwuzla", "S-bzb": "bitwuzla",
           "Msb": "mathsat", "Ms": "mathsat", "Msa": "mathsat", "Z3b": "z3", "Z3": "z3"}
 
@@ -127,7 +133,8 @@ def suite(name):
     for i, p in enumerate(parts, 1):
         p["part_index"] = i
     return {"name": name, "description": d["description"], "parts": parts, "reference": refs, "mem_target_mb": mem,
-            "code_metrics": d.get("code_metrics", False)}
+            "code_metrics": d.get("code_metrics", False), "cbmc_tests": d.get("cbmc_tests", False),
+            "one_binary": d.get("one_binary", False), "estimate_from": d.get("estimate_from", {})}
 
 
 def filter_parts(s, parts_spec):
@@ -159,11 +166,15 @@ def filter_parts(s, parts_spec):
         sys.exit(f"--parts: no parts selected for suite '{s['name']}'")
     wanted_set = set(wanted)
     selected = [p for p in s["parts"] if p.get("part_index", 0) in wanted_set]
-    return dict(s, parts=selected, code_metrics=False)  # chosen parts only
+    return dict(s, parts=selected, code_metrics=False, cbmc_tests=False)  # chosen parts only
 
 
-def expand(globs):
-    gs = [g.strip() for g in globs.split(",") if g.strip()]
+def expand(part):
+    """The proofs (or, with --mutants, the mutants) of a suite part."""
+    gs = [g.strip() for g in part["proofs"].split(",") if g.strip()]
+    if "--mutants" in part.get("flags", []):
+        import run_bench
+        return sorted(m for m in run_bench.load_mutants() if any(fnmatch.fnmatch(m, g) for g in gs))
     return sorted(p.name for p in PROOFS.iterdir()
                   if (p / "cbmc-proof.txt").exists() and any(fnmatch.fnmatch(p.name, g) for g in gs))
 
@@ -187,6 +198,7 @@ def root_env(root):
             "CBMC_EXP": root / "cbmc-exp/build/bin/cbmc", "CBMC_EXP_CADICAL": root / "cbmc-exp/bench-cadical/build/bin/cbmc",
             "CBMC_SUPERSET": root / "cbmc-superset/build/bin/cbmc",
             "CBMC_SUPERSET_CADICAL": root / "cbmc-superset/bench-cadical/build/bin/cbmc",
+            "CBMC_PAPER": root / "cbmc-paper-v2/build/bin/cbmc",
             "CBMC_SPLIT": root / "cbmc-superset-split/build/bin/cbmc",
             "CBMC_SPLIT_CADICAL": root / "cbmc-superset-split/bench-cadical/build/bin/cbmc",
             "BITWUZLA": root / "bitwuzla/build/src/main/bitwuzla"}
@@ -241,6 +253,7 @@ TREE_OF = {"fork": ("cbmc", "FORK_REV"), "fork-cad": ("cbmc", "FORK_REV"),
            "lazy": ("cbmc-lazy-congruence", "LAZY_REV"), "lazy-cad": ("cbmc-lazy-congruence", "LAZY_REV"),
            "exp": ("cbmc-exp", "EXP_REV"), "exp-cad": ("cbmc-exp", "EXP_REV"),
            "superset": ("cbmc-superset", "SUPERSET_REV"), "superset-cad": ("cbmc-superset", "SUPERSET_REV"),
+           "paper-v2": ("cbmc-paper-v2", "PAPER_REV"),
            "split": ("cbmc-superset-split", "SPLIT_REV"), "split-cad": ("cbmc-superset-split", "SPLIT_REV"),
            "upstream-cad": ("cbmc-upstream", "UPSTREAM_REV"), "proto-cad": ("cbmc-refine-congruence", "PROTO_REV"),
            "smt2fix": ("cbmc-smt2-fpa-struct", "SMT2_REV")}
@@ -401,7 +414,7 @@ PROBE = {"uav": "uav_04_washout_block", "foc": "foc_02b_q31_div", "blinky": "bli
 
 
 def proof_build_check(s):
-    fams = {p.split("_")[0] for part in s["parts"] for p in expand(part["proofs"])}
+    fams = {p.split("_")[0] for part in s["parts"] for p in expand(part)}
     rows = []
     for fam in sorted(fams):
         probe = PROBE.get(fam)
@@ -471,6 +484,8 @@ def part_variant(part):
         return "real"
     if "--nan-tolerant" in flags:
         return "nan-tolerant"
+    if "--mutants" in flags:
+        return "mutant"
     return ""
 
 
@@ -485,7 +500,7 @@ def cell_settled(record, part):
         return ((wall is None or wall <= part["timeout_s"])
                 and (rss is None or rss <= part["mem_target_mb"]))
     if verdict == "ERROR":
-        return False
+        return part.get("expect_error", False)  # e.g. MathSAT, which rejects the formula: that is the result
     return ((record.get("timeout_s") or 0) >= part["timeout_s"]
             and (record.get("mem_limit_mb") or 0) >= part["mem_target_mb"])
 
@@ -552,7 +567,7 @@ def missing_cells(s, have_runs, raw_dir=None):
         expected = 0
         settled = 0
         missing = []
-        for p in expand(part["proofs"]):
+        for p in expand(part):
             for c in part["configs"]:
                 expected += 1
                 if cell_settled(known.get((p, c, var)), part):
@@ -586,12 +601,12 @@ def estimate_s(s, jobs, args=None, have_runs=None):
         pj = part_plan(args, s, part, {"jobs": jobs})["jobs"] if args is not None else jobs
         total_before = total
         var = part_variant(part)
-        for p in expand(part["proofs"]):
+        for p in expand(part):
             for c in part["configs"]:
                 if cell_settled(have.get((p, c, var)), part):
                     continue
                 n += 1
-                r = ref.get((p, c, var))
+                r = ref.get((p, c, var)) or ref.get((p, s["estimate_from"].get(c), var))
                 unsettled_here = r and r["verdict"] != "SUCCESS" and (
                     part["timeout_s"] > (r.get("timeout_s") or 0) or part["mem_target_mb"] > (r.get("mem_limit_mb") or 0))
                 if r and r.get("wall_s") is not None and not unsettled_here:
@@ -638,7 +653,8 @@ def git(*a):
 
 def std_record(r, out):
     keep = ("proof", "config", "verdict", "wall_s", "runtime", "max_rss_mb", "rc", "timeout_s", "mem_limit_mb",
-            "killed_by_system_oom", "properties", "failed", "date", "flags")
+            "killed_by_system_oom", "properties", "failed", "date", "flags", "binary_sha256", "expect", "first_cnf",
+            "refinement_iterations")
     d = {k: r[k] for k in keep if k in r}
     d["variant"] = variant_key(r) or None
     d["binary"] = machine_info.tilde(r.get("binary"))
@@ -652,8 +668,10 @@ def std_record(r, out):
 
 def write_results(out, s, plan, args, mi, started, skipped, status):
     runs = []
+    names = {p["part_index"]: p.get("name", f"part{p['part_index']}") for p in suite(s["name"])["parts"]}
     for f in sorted((out / "raw").glob("part*.json")):
-        runs += [std_record(r, out) for r in json.loads(f.read_text()).values()]
+        name = names.get(int(re.search(r"\d+", f.stem).group()), f.stem)
+        runs += [dict(std_record(r, out), part=name) for r in json.loads(f.read_text()).values()]
     doc = {
         "schema": SCHEMA, "suite": s["name"], "suite_description": s["description"], "tag": out.name,
         "status": status, "started": started, "written": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -682,7 +700,56 @@ def run_code_metrics(args, out):
     return args.dry_run or subprocess.run(cmd).returncode == 0
 
 
+def run_cbmc_tests(args, out, tree):
+    """CBMC's own unit and regression tests on the executable the suite runs. A failure stops the suite."""
+    dest, ok = out / "cbmc-tests.md", out / "cbmc-tests.passed"
+    sha = "" if args.dry_run else run_bench_sha(tree / "build/bin/cbmc")
+    if ok.exists() and ok.read_text().strip() == sha:
+        log("cbmc tests: already passed on this executable, skipping")
+        return
+    env = dict(os.environ, TREE=str(tree), OUT=str(dest), LOGS=str(out / "logs" / "cbmc-tests"), EXHAUSTIVE="1",
+               JOBS=str(os.cpu_count() or 2))
+    log(f"cbmc tests: run_superset_cbmc_tests.sh on {tree} -> {dest}")
+    if args.dry_run:
+        return
+    if subprocess.run([str(HERE / "run_superset_cbmc_tests.sh")], env=env).returncode:
+        sys.exit(f"CBMC's own tests failed (see {dest}): not running the suite on this executable")
+    ok.write_text(sha + "\n")
+
+
+def run_bench_sha(exe):
+    import run_bench
+    return run_bench.file_sha256(str(exe))
+
+
+def check_one_binary(s, table, out):
+    """The suite promises one executable for all its results: check the configurations and the results already there."""
+    exes = {table[c][0] for c in suite_configs(s)}
+    if len(exes) != 1:
+        sys.exit(f"suite {s['name']} must use one cbmc executable, but its configurations use: {', '.join(sorted(exes))}")
+    exe = exes.pop()
+    if not Path(exe).exists():
+        return Path(exe)
+    sha = run_bench_sha(exe)
+    for f in sorted((out / "raw").glob("part*.json")):
+        for r in json.loads(f.read_text()).values():
+            if r.get("binary_sha256") and r["binary_sha256"] != sha:
+                sys.exit(f"{f} has results of another cbmc executable (sha256 {r['binary_sha256'][:12]}, now {sha[:12]}). "
+                         "Use a new --tag: this suite never mixes executables.")
+    log(f"one executable for every run: {machine_info.tilde(exe)}, {binary_label(exe)}, sha256 {sha[:12]}")
+    return Path(exe)
+
+
 def run(args, s, plan, have_runs=None):
+    def stop(signum, _frame):  # `kill` or a closed terminal stops the run as Ctrl-C does; the same --tag resumes
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    if not args.dry_run:
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            if signal.getsignal(sig) != signal.SIG_IGN:  # nohup: a closed terminal must not stop the run
+                signal.signal(sig, stop)
     root = Path(args.root).expanduser()
     apply_env(args)
     tmp = root / "tmp"
@@ -699,6 +766,10 @@ def run(args, s, plan, have_runs=None):
     have = have_runs or {}
     skipped = []
     log(f"run: suite {s['name']} -> {out}")
+    if s["one_binary"]:
+        exe = check_one_binary(s, table, out)
+        if s["cbmc_tests"]:
+            run_cbmc_tests(args, out, exe.parent.parent.parent)
     metrics_ok = run_code_metrics(args, out) if s["code_metrics"] else True
     if not metrics_ok:
         log("WARNING: code metrics failed (the error is above); continuing with the solver runs")
@@ -722,7 +793,7 @@ def run(args, s, plan, have_runs=None):
         by_cfg = {}
         for c in cfgs:
             unsettled_proofs = tuple(sorted(
-                p for p in expand(part["proofs"]) if not cell_settled(known.get((p, c, var)), part)
+                p for p in expand(part) if not cell_settled(known.get((p, c, var)), part)
             ))
             if unsettled_proofs:
                 by_cfg.setdefault(unsettled_proofs, []).append(c)
@@ -740,13 +811,16 @@ def run(args, s, plan, have_runs=None):
                    "-t", str(part["timeout_s"]), "-j", str(pp["jobs"]), "-m", str(pp["mem_limit_mb"]),
                    "--out", str(out / "raw" / f"part{orig_i}.json"), "--markdown", str(out / "raw" / f"part{orig_i}.md"),
                    "--logdir", str(out / "logs" / f"part{orig_i}"), "--skip-existing"] + part.get("flags", [])
+            if "--mutants" in part.get("flags", []):
+                cmd += ["--mutant-dir", str(root / "mutant-builds")]
             log(f"part {orig_i}: {' '.join(cmd[2:])}")
             if args.dry_run:
                 continue
             proc = subprocess.Popen(cmd)
             try:
                 rc = proc.wait()
-            except KeyboardInterrupt:  # run_bench.py got the same SIGINT: let it stop its cbmc runs
+            except KeyboardInterrupt:  # let run_bench.py stop its cbmc runs (it ignores a second signal)
+                proc.terminate()
                 log("interrupted: waiting for run_bench.py to stop its cbmc runs")
                 try:
                     proc.wait(timeout=120)
