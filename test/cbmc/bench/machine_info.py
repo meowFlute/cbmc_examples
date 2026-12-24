@@ -135,6 +135,17 @@ def packages():
     return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
 
 
+def known_tags():
+    """full commit hash -> tag, from the TAG_OF table of build_variants.sh"""
+    return dict(re.findall(r"^\s*\[([0-9a-f]{40})\]=(\S+)$", (HERE / "build_variants.sh").read_text(), re.M))
+
+
+def commit_label(rev):
+    """"tag (short hash)" for a commit (full hash or a prefix of at least 7 digits), "untagged (...)" without a tag"""
+    tag = next((t for h, t in known_tags().items() if len(rev) >= 7 and h.startswith(rev)), None)
+    return f"{tag or 'untagged'} ({rev[:10]})"
+
+
 def binary_info(exe):
     p = Path(exe)
     if not p.exists():
@@ -146,6 +157,7 @@ def binary_info(exe):
         tree = tree.parent
     if (tree / ".git").exists():
         d["commit"] = first_line(sh(["git", "-C", str(tree), "rev-parse", "--short=10", "HEAD"]))
+        d["tag"] = next((t for h, t in known_tags().items() if d["commit"] and h.startswith(d["commit"])), None)
         dirty = sh(["git", "-C", str(tree), "status", "--porcelain", "--untracked-files=no"]).strip()
         if dirty:
             import hashlib
@@ -197,16 +209,16 @@ def markdown(d):
         L += ["", "Distribution packages: " + ", ".join(f"{k} {v}" for k, v in d["packages"].items()) + "."]
     if "cbmc_binaries" in d:
         L += ["", "## cbmc binaries used by run_bench.py", "",
-              "| Binary | Version | Source commit | Local changes (diff sha1) | CMake options | Configurations |",
-              "|---|---|---|---|---|---|"]
+              "| Binary | Version | Source tag | Source commit | Local changes (diff sha1) | CMake options | Configurations |",
+              "|---|---|---|---|---|---|---|"]
         for b in d["cbmc_binaries"]:
             if not b["present"]:
-                L.append(f"| {b['binary']} | missing | | | | {' '.join(b['configs'])} |")
+                L.append(f"| {b['binary']} | missing | | | | | {' '.join(b['configs'])} |")
                 continue
             ch = b.get("local_changes_sha1", "")
             ch = "none" if ch is None else ch
             opts = " ".join(f"{k}={v}" for k, v in sorted(b.get("cmake", {}).items())) or "n/a"
-            L.append(f"| {b['binary']} | {b['version']} | {b.get('commit', 'not in a git tree')} | {ch} | {opts} | "
+            L.append(f"| {b['binary']} | {b['version']} | {b.get('tag') or 'none'} | {b.get('commit', 'not in a git tree')} | {ch} | {opts} | "
                      f"{' '.join(b['configs'])} |")
     return "\n".join(L) + "\n"
 

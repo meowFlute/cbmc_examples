@@ -253,6 +253,31 @@ def pinned_revs():
     return {k: os.environ.get(k, v) for k, v in revs.items()}
 
 
+def pinned_label(variant):
+    """"tag (short hash)" of the commit build_variants.sh pins for a variant"""
+    rev = pinned_revs().get(TREE_OF[variant][1]) if variant in TREE_OF else None
+    return machine_info.commit_label(rev) if rev else "no pinned commit"
+
+
+def binary_label(exe):
+    """"tag (short hash)" of the source tree a cbmc binary is in, whichever commit is pinned"""
+    b = machine_info.binary_info(exe)
+    if not b["present"]:
+        return "not built"
+    if not b.get("commit"):
+        return b["version"] or "unknown version"
+    return machine_info.commit_label(b["commit"]) + (" + local changes" if b.get("local_changes_sha1") else "")
+
+
+def log_builds(cfgs, table, prefix):
+    """One line per cbmc build: its tag and commit, and the configurations it runs."""
+    used = {}
+    for c in cfgs:
+        used.setdefault(table[c][0], []).append(c)
+    for exe, cs in used.items():
+        log(f"{prefix}: cbmc {binary_label(exe)} runs {' '.join(cs)}")
+
+
 def stale_tree(variant, root):
     """True if the variant's source tree under root exists but is not at its pinned commit (a tree from an earlier
     run): its binary then predates the pin and must be rebuilt, even though it exists."""
@@ -348,12 +373,14 @@ def check(s, args, quiet=False):
         print(f"Dependency check for suite '{s['name']}': configurations {' '.join(configs)}")
         print(f"  cbmc variants needed: {', '.join(variants) or 'none'}; to build: {', '.join(need_build) or 'none'}"
               f"{' (skipped: --no-setup)' if args.no_setup and need_build else ''}")
+        for v in variants:
+            print(f"    {v:13s} {pinned_label(v)}{'  (to build)' if v in need_build else ''}")
         if not need_build or args.no_setup:
             used = {}
             for c in configs:
                 used.setdefault(table[c][0], []).append(c)
             for exe, cs in used.items():
-                print(f"  binary {machine_info.tilde(exe)}: {' '.join(cs)}"
+                print(f"  binary {machine_info.tilde(exe)}, {binary_label(exe)}: {' '.join(cs)}"
                       f"{'' if Path(exe).exists() else '  (MISSING)'}")
         seen = set()
         for st, n, v, why in rows:
@@ -587,6 +614,9 @@ def setup(args, need_build, s):
         return
     env = dict(os.environ, ROOT=str(root), JOBS=str(args.build_jobs or (os.cpu_count() or 2)))
     log(f"setup: build_variants.sh {' '.join(vs)} under {root} (JOBS={env['JOBS']}); this can take hours")
+    for v in vs:
+        if v in TREE_OF:
+            log(f"setup: {v}: {pinned_label(v)}")
     if args.dry_run:
         return
     subprocess.run([str(HERE / "build_variants.sh"), *vs], env=env, check=True)
@@ -704,6 +734,7 @@ def run(args, s, plan, have_runs=None):
             log(f"part {orig_i}: wants {part['mem_target_mb']} MB per run: {pp['jobs']} job(s) x {pp['mem_limit_mb']} MB")
         total_pairs = sum(len(proofs) * len(cs) for proofs, cs in by_cfg.items())
         log(f"part {orig_i} ({i}/{len(s['parts'])}): {total_pairs} unsettled cell(s) across {len(by_cfg)} group(s)")
+        log_builds(sorted({c for cs in by_cfg.values() for c in cs}), table, f"part {orig_i}")
         for proofs, group_cfgs in by_cfg.items():
             cmd = [sys.executable, str(HERE / "run_bench.py"), "-c", ",".join(group_cfgs), "-p", ",".join(proofs),
                    "-t", str(part["timeout_s"]), "-j", str(pp["jobs"]), "-m", str(pp["mem_limit_mb"]),

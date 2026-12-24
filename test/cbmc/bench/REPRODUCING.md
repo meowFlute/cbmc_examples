@@ -207,12 +207,13 @@ answers is wrong, which matters more than any timing.
 | Variant | Source | Configurations |
 |---|---|---|
 | `fork`, `fork-cad` | [meowFlute/cbmc](https://github.com/meowFlute/cbmc) tag `paper-v1/dyadic-mra` 0f90ec32a1 (branch `paper/dyadic-mra`; first Ryzen run: 9cfe6859de) | A, R, B, C, C1, C2, E0; `*-cad` with CaDiCaL |
-| `lazy`, `lazy-cad` | fork tag `paper-v1/dyadic-lazy-congruence` b65f0e16ca (first Ryzen run: b9dcf50190) | D, D0, E, P, Du, Pu; D-cad |
+| `lazy`, `lazy-cad` | fork tag `paper-v1/dyadic-lazy-congruence` b65f0e16ca (first Ryzen run: `paper-v1/dyadic-prototype` b9dcf50190) | D, D0, E, P, Du, Pu; D-cad |
 | `exp`, `exp-cad` | fork tag `paper-v1/basis-experiments` 304ebf3fb7 (change-of-basis experiments X1 to X6, X1b, each behind its own option) | XA, XD, XA-poly, XD-poly, XD-shift, XD-lsb, XD-class, XD-comm, XD-all, XD-dbg; XD-cad, XD-comm-cad, XD-poly-cad |
 | `upstream-cad` | [diffblue/cbmc](https://github.com/diffblue/cbmc) tag `cbmc-6.11.0` 820ff0f555 | Au, A-cad |
-| `proto-cad` | fork tag `paper-v1/refine-congruence` f34cf82a77 (v7; first Ryzen run: v5 26410a4c15) | Ru, Ruc, Ruc-cad, Rucn, Rucs, Ap, As, Ax, Ap-cad, Ax-cad, Bzb, Bzbn, Cvb, Msb, Z3b, Rucc*, Rucci*, Ruc-m24*, Ruc-tb-cad, Ruc-tt-cad, Ruc-gap*, Axc-cad |
+| `proto-cad` | fork tag `paper-v1/refine-congruence` f34cf82a77 (v7; first Ryzen run: v5, `paper-v1/refine-congruence-early` 26410a4c15) | Ru, Ruc, Ruc-cad, Rucn, Rucs, Ap, As, Ax, Ap-cad, Ax-cad, Bzb, Bzbn, Cvb, Msb, Z3b, Rucc*, Rucci*, Ruc-m24*, Ruc-tb-cad, Ruc-tt-cad, Ruc-gap*, Axc-cad |
 | `smt2fix` | fork tag `paper-v1/smt2-fpa-struct` df98409328 | Bz, Cv, Ms, Msa, Z3 |
-| `superset`, `superset-cad` | fork tag `paper-v1/upstream-superset` (branch `cand/upstream-superset`; upstream develop a48c7a531c + the clean PR stack; pinned hash is a placeholder until the stack is final) | S-default, S-eager, S-refine, S-dyadic, S-bz, S-bzb; S-default-cad, S-eager-cad, S-refine-cad, S-dyadic-cad |
+| `superset`, `superset-cad` | fork tag `paper-v1/upstream-superset` cec8aa5998 (branch `cand/upstream-superset`; upstream develop a48c7a531c + the clean PR stack) | S-default, S-eager, S-refine, S-dyadic, S-bz, S-bzb; S-default-cad, S-eager-cad, S-refine-cad, S-dyadic-cad |
+| `split`, `split-cad` | fork tag `paper-v1/upstream-superset-split` 47639f8d83 (the superset with commutative matching as its own option) | S2-refine; S2-refine-cad, S2-refine-comm-cad |
 | `bitwuzla` | Bitwuzla 0.11.1 | Bz, Bzb, Bzbn, S-bz, S-bzb |
 | (not built) | the distribution's cbmc 6.6.0 | A0 |
 

@@ -23,10 +23,11 @@
 #                                          paper-v1/refine-congruence                                       Ax-cad Bzb Bzbn Cvb Msb Z3b Rucc* Rucci*
 #                                                                                                           Ruc-m24* Ruc-tb-cad Ruc-tt-cad Ruc-gap* Axc-cad
 # smt2fix       cbmc-smt2-fpa-struct       df98409328 paper-v1/smt2-fpa-struct        build                 Bz Cv Ms Msa Z3
-# superset      cbmc-superset              $SUPERSET_REV                             build                 S-default S-eager S-refine S-dyadic S-bz S-bzb
+# superset      cbmc-superset              $SUPERSET_REV cec8aa5998                  build                 S-default S-eager S-refine S-dyadic S-bz S-bzb
 #                                          paper-v1/upstream-superset
 # superset-cad  cbmc-superset              (same tree)                                bench-cadical/build   S-default-cad S-eager-cad S-refine-cad S-dyadic-cad
-# split         cbmc-superset-split        $SPLIT_REV (superset + crosswise as its own flag) build              S2-refine
+# split         cbmc-superset-split        $SPLIT_REV 47639f8d83                      build                 S2-refine
+#                                          paper-v1/upstream-superset-split (superset + crosswise as its own flag)
 # split-cad     cbmc-superset-split        (same tree)                                bench-cadical/build   S2-refine-cad S2-refine-comm-cad
 # bitwuzla      bitwuzla                   tag 0.11.1, via solvers/build_bitwuzla.sh (BASE=$ROOT)           Bzb Bzbn Bz S-bz S-bzb
 #
@@ -34,7 +35,8 @@
 # as long as the commits are fetchable (push the paper-v1/* tags and branches, or set FORK_URL to a local clone).
 #
 # Revisions of the first Ryzen 7 5800X run (results/ryzen-5800x), kept so that those results stay explainable:
-#   FORK 9cfe6859de   LAZY b9dcf50190   PROTO 26410a4c15 (v5)   SMT2 df98409328
+#   FORK 9cfe6859de   LAZY b9dcf50190 paper-v1/dyadic-prototype   PROTO 26410a4c15 (v5) paper-v1/refine-congruence-early
+#   SMT2 df98409328 paper-v1/smt2-fpa-struct
 # The current FORK and LAZY add a fix for division with a subnormal result under --refine-dyadic
 # (regression/cbmc/Float-div-subnormal); PROTO v7 = the v6 tests + the opt-in flags --share-commutative,
 # --refine-congruence-comm, --refine-int-point, --refine-trivial-bypass, --refine-topo-taint. With those flags off, v7
@@ -74,15 +76,32 @@ LAZY_REV=${LAZY_REV:-b65f0e16cae19cb1fb0891e0705fb817b14be443}    # paper-v1/dya
 EXP_REV=${EXP_REV:-304ebf3fb71e08b62304227f1221df7a8c14c41f}      # paper-v1/basis-experiments
 PROTO_REV=${PROTO_REV:-f34cf82a77ad9efdb665535b06bf79ef34c3d5ce}  # paper-v1/refine-congruence, v7 (first run: 26410a4c15)
 SMT2_REV=${SMT2_REV:-df98409328867d60c3ab95ab452d65a864d73f49}    # paper-v1/smt2-fpa-struct
-SPLIT_REV=${SPLIT_REV:-47639f8d83be1cdf2cfeda33c3d224ecadeb89b9}  # cand/upstream-superset after the freeze: --refine-congruence-comm split out of C1
+SPLIT_REV=${SPLIT_REV:-47639f8d83be1cdf2cfeda33c3d224ecadeb89b9}  # paper-v1/upstream-superset-split (cand/upstream-superset after the freeze): --refine-congruence-comm split out of C1
 SUPERSET_REV=${SUPERSET_REV:-cec8aa5998ecf973690017320cb069a0dba19cdb}  # paper-v1/upstream-superset (cand/upstream-superset tip, 16 commits on develop a48c7a531c)
 UPSTREAM_TAG=${UPSTREAM_TAG:-cbmc-6.11.0}
 UPSTREAM_REV=${UPSTREAM_REV:-820ff0f555b43fb78e0cd9332e498461bd14244b}
 ALL="fork fork-cad lazy lazy-cad exp exp-cad upstream-cad proto-cad smt2fix superset superset-cad split split-cad bitwuzla"
+# commit -> tag on the fork (or on diffblue/cbmc), for every commit the paper names. reproduce.py and machine_info.py
+# read this table too: keep one "[hash]=tag" per line.
+declare -A TAG_OF=(
+  [0f90ec32a1e14dadea1eeb248a773a9149ca2a06]=paper-v1/dyadic-mra
+  [b65f0e16cae19cb1fb0891e0705fb817b14be443]=paper-v1/dyadic-lazy-congruence
+  [b9dcf501902e7d3e0f5f665e92fc61f0857a758e]=paper-v1/dyadic-prototype
+  [304ebf3fb71e08b62304227f1221df7a8c14c41f]=paper-v1/basis-experiments
+  [f34cf82a77ad9efdb665535b06bf79ef34c3d5ce]=paper-v1/refine-congruence
+  [26410a4c151c4797b3ec330264b28d5e0735f3cb]=paper-v1/refine-congruence-early
+  [df98409328867d60c3ab95ab452d65a864d73f49]=paper-v1/smt2-fpa-struct
+  [cec8aa5998ecf973690017320cb069a0dba19cdb]=paper-v1/upstream-superset
+  [47639f8d83be1cdf2cfeda33c3d224ecadeb89b9]=paper-v1/upstream-superset-split
+  [7d3572008674d0d66e0fd6db959dcc77efb644b5]=paper-v1/upstream-superset-final
+  [820ff0f555b43fb78e0cd9332e498461bd14244b]=cbmc-6.11.0
+)
 SUPERSET_TESTS=${SUPERSET_TESTS:-0}  # 1: also build unit, goto-cc, goto-instrument in the superset tree
 
 log() { printf '[build_variants %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { log "error: $*"; exit 1; }
+# label <full commit hash>: "tag (short hash)", or "untagged (short hash)"
+label() { printf '%s (%s)' "${TAG_OF[$1]:-untagged}" "${1:0:10}"; }
 
 CHECKOUT_ONLY=0
 args=()
@@ -112,12 +131,12 @@ have() { "${G[@]}" rev-parse -q --verify "$1^{commit}" > /dev/null; }
 fetched=0
 for rev in "$FORK_REV" "$LAZY_REV" "$EXP_REV" "$PROTO_REV" "$SMT2_REV" "$SUPERSET_REV" "$SPLIT_REV"; do
   if ! have "$rev" && [ $fetched = 0 ]; then
-    log "fetch $FORK_URL (commit $rev is not in $ROOT/cbmc yet)"
+    log "fetch $FORK_URL ($(label "$rev") is not in $ROOT/cbmc yet)"
     "${G[@]}" fetch -q "$FORK_URL" '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' \
       || die "git fetch $FORK_URL failed"
     fetched=1
   fi
-  have "$rev" || die "commit $rev is not in $FORK_URL"
+  have "$rev" || die "$(label "$rev") is not in $FORK_URL"
 done
 if want upstream-cad; then
   have "refs/tags/$UPSTREAM_TAG" || "${G[@]}" fetch -q "$UPSTREAM_URL" "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
@@ -129,6 +148,7 @@ fi
 tree() {
   local dir=$1 rev=$2
   rev=$("${G[@]}" rev-parse "$rev^{commit}")
+  [ -e "$dir/CMakeLists.txt" ] || log "check out $(label "$rev") in $dir"
   if [ "$dir" = "$ROOT/cbmc" ] && [ ! -e "$dir/CMakeLists.txt" ]; then
     "${G[@]}" checkout -q --detach "$rev"  # first use of the clone (made with --no-checkout)
   elif [ "$dir" != "$ROOT/cbmc" ] && [ ! -e "$dir" ]; then
@@ -137,26 +157,27 @@ tree() {
   [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$dir has changes to tracked files"
   if [ "$(git -C "$dir" rev-parse HEAD)" != "$rev" ]; then
     # a tree from an earlier run at an older pin: move it (its build directories stay; ninja rebuilds what changed)
-    log "tree $dir: $(git -C "$dir" rev-parse --short=10 HEAD) -> ${rev:0:10}"
+    log "tree $dir: $(label "$(git -C "$dir" rev-parse HEAD)") -> $(label "$rev")"
     git -C "$dir" checkout -q --detach "$rev" || die "cannot check out $rev in $dir"
   fi
   [ "$(git -C "$dir" rev-parse HEAD)" = "$rev" ] || die "$dir is not at $rev"
-  log "tree $dir at $(git -C "$dir" rev-parse --short=10 HEAD)"
+  log "tree $dir at $(label "$rev")"
 }
 
 # build <tree> <build dir> <sat_impl> [extra ninja targets]
 build() {
-  local src=$1 bdir=$1/$2 sat=$3 targets=(cbmc "${@:4}") launcher=()
+  local src=$1 bdir=$1/$2 sat=$3 targets=(cbmc "${@:4}") launcher=() what
+  what=$(label "$(git -C "$1" rev-parse HEAD)")
   command -v ccache > /dev/null && launcher=(-DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
   mkdir -p "$bdir"
   if [ ! -f "$bdir/build.ninja" ]; then
-    log "configure $bdir (sat_impl=$sat)"
+    log "configure $what in $bdir (sat_impl=$sat)"
     cmake -S "$src" -B "$bdir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DWITH_JBMC=OFF "-Dsat_impl=$sat" "${launcher[@]}" \
       > "$bdir/configure.log" 2>&1 || { tail -n 30 "$bdir/configure.log"; die "configure failed: $bdir/configure.log"; }
   fi
-  log "build $bdir (ninja -j$JOBS ${targets[*]})"
+  log "build $what in $bdir (ninja -j$JOBS ${targets[*]})"
   ninja -C "$bdir" -j"$JOBS" "${targets[@]}" > "$bdir/build.log" 2>&1 || { tail -n 30 "$bdir/build.log"; die "build failed: $bdir/build.log"; }
-  log "built $bdir/bin/cbmc: $("$bdir/bin/cbmc" --version)"
+  log "built $what: $bdir/bin/cbmc, version $("$bdir/bin/cbmc" --version)"
 }
 
 want fork || want fork-cad         && tree "$ROOT/cbmc" "$FORK_REV"
