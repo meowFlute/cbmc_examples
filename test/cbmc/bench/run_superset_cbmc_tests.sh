@@ -102,7 +102,6 @@ if want unit; then
   tags=("" "[dyadic]" "[dyadic_lazy_comm]" "[fmul_symmetry]")
   # the paper-v2 tree also has the options of the "little benefit" experiments
   [ -d "$REG/basis_experiments" ] && tags+=("[polynorm]" "[polynorm_shifts]" "[dyadic_lsb]" "[float_class_lemmas]")
-  [ "$EXHAUSTIVE" = 1 ] && tags+=("[.fmul_symmetry_exhaustive]")
   for tag in "${tags[@]}"; do
     n=${tag:-default}; n=${n//[^A-Za-z0-9_]/_}
     t0=$(now)
@@ -113,6 +112,26 @@ if want unit; then
     add_row "unit ${tag:-(default suite)}" "$([ $rc = 0 ] && echo pass || echo FAIL)" "${res:-no summary line}" "-" "$(( $(now) - t0 )) s"
     [ $rc = 0 ] || { FAILED_STAGES=$((FAILED_STAGES + 1)); details "unit $tag failed (tail of $LOGS/unit-$n.log)" "$(tail -n 25 "$LOGS/unit-$n.log")"; }
   done
+  if [ "$EXHAUSTIVE" = 1 ]; then
+    # one process per rounding mode (FMUL_RM, as ieee_floatt numbers them), single-threaded each: at most JOBS at a time
+    tag="[.fmul_symmetry_exhaustive]"
+    rm -f "$LOGS"/unit-fmul_exhaustive-rm*
+    for m in 0 1 2 3 4; do
+      while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done
+      (t0=$(now); cd "$TREE/unit"; FMUL_RM=$m "$UNIT" "$tag" > "$LOGS/unit-fmul_exhaustive-rm$m.log" 2>&1
+       echo "$? $(( $(now) - t0 ))" > "$LOGS/unit-fmul_exhaustive-rm$m.rc") &
+    done
+    wait
+    for m in 0 1 2 3 4; do
+      log=$LOGS/unit-fmul_exhaustive-rm$m.log
+      rc=1; secs="?"; read -r rc secs < "$LOGS/unit-fmul_exhaustive-rm$m.rc"
+      # a pass must also have evaluated the pairs: a filter that matches no test exits with 0
+      pairs=$(sed -n 's/^ *exhaustive check: \([0-9]*\) pairs.*/\1/p' "$log")
+      [ "$rc" = 0 ] && [ -z "$pairs" ] && rc=1
+      add_row "unit $tag, rounding mode $m" "$([ "$rc" = 0 ] && echo pass || echo FAIL)" "${pairs:-no} operand pairs" "-" "$secs s"
+      [ "$rc" = 0 ] || { FAILED_STAGES=$((FAILED_STAGES + 1)); details "unit $tag failed in rounding mode $m (tail of $log)" "$(tail -n 25 "$log")"; }
+    done
+  fi
 fi
 
 # --- core -------------------------------------------------------------------------------------------------------
