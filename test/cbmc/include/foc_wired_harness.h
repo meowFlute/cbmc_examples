@@ -381,6 +381,7 @@ void harness(void)
         Gain_FiP32_Update(&M.sclarke.bia_k);
         Add_FiP32_Update(&M.sclarke.bi_beta);
 
+        assert(M.sinp.bia_s.Out != INT32_MIN); /* no Mult rewrites it in place (bench/foc_wired_closure.py) */
         assert(M.sinp.bia_s.Out == ab.alpha); /* the model feeds alpha = ia straight into the Park products */
         assert(M.sclarke.bi_beta.Out == ab.beta);
     }
@@ -473,6 +474,7 @@ void harness(void)
         mbd_foc_get_state(&post);
 
         assert(M.sspeed.bw_est.Out == w_est);
+        assert(M.sspeed.bw_est.Out != INT32_MIN); /* no Mult rewrites it in place (bench/foc_wired_closure.py) */
         assert(foc_float_same(M.bw_est_f.Out, q31_to_float(w_est, FOC_Q31_TO_SPEED)));
         assert(foc_speed_coupled(&post));
     }

@@ -13,7 +13,11 @@ place of X2C_Update_1(). That is sound when, for every unit (a wired_model_*() f
      (so the consumer reads the same value, fresh or stale, as in the real update);
   4. a cut block is not also updated in the unit, and every cut value is asserted equal to the hand value by an
      assertion on `M.<block>.Out` in some other unit (the proof that justifies the cut);
-  5. (coverage) every block of X2C_Update_1() is in at least one unit.
+  5. (coverage) every block of X2C_Update_1() is in at least one unit;
+  6. (in-place clamp) Mult_FiP32 rewrites an input that is INT32_MIN in place, i.e. in its producer's Out field. The
+     cuts do not model that, so every producer wired to a Mult_FiP32 input is either read by Mult_FiP32 blocks only
+     (which all apply the same clamp), or never INT32_MIN: an Add/Sub (foc_02i asserts it for all inputs), or a
+     block with its own `assert(M.<block>.Out != INT32_MIN)` in the harness.
 
 It parses the generated X2C.c and the harness text; it checks the lists, not the asserted properties. Usage:
   foc_wired_closure.py [-v]
@@ -81,12 +85,12 @@ covered = set()
 asserted = {}   # block path -> units asserting M.<path>.Out
 for uname, (text, _) in units.items():
     for a in re.finditer(r"assert\(([^;]*)\);", text):
-        for p in re.finditer(r"M\.([\w.]+)\.Out", a.group(1)):
+        for p in re.finditer(r"M\.([\w.]+)\.Out(?! != INT32_MIN)", a.group(1)):
             asserted.setdefault(p.group(1), set()).add(uname)
 # assertions of the plain proofs' own harnesses
 for h in PROOFS.glob("foc_*/*_harness.c"):
     for a in re.finditer(r"assert\(([^;]*)\);", h.read_text()):
-        for p in re.finditer(r"M\.([\w.]+)\.Out", a.group(1)):
+        for p in re.finditer(r"M\.([\w.]+)\.Out(?! != INT32_MIN)", a.group(1)):
             asserted.setdefault(p.group(1), set()).add(h.name)
 
 
@@ -142,6 +146,20 @@ for uname, (text, _) in sorted(units.items()):
             print(f"  {uname}: cut {c} <- {', '.join(sorted(others))}")
     if verbose:
         print(f"ok   {uname}: {len(ups)} blocks, cuts {sorted(cutset)}")
+
+# rule 6: in-place clamping by Mult_FiP32
+readers = {}
+for consumer, producers in edges.items():
+    for y in producers:
+        readers.setdefault(y, set()).add(consumer)
+never_min = set(re.findall(r"assert\(M\.([\w.]+)\.Out != INT32_MIN\)", HARNESS))
+clamped = sorted({y for b in order if types[b] == "Mult_FiP32" for y in edges.get(b, ())})
+for y in clamped:
+    others = sorted(r for r in readers[y] if types.get(r) != "Mult_FiP32")
+    if others and types.get(y) not in ("Add_FiP32", "Sub_FiP32") and y not in never_min:
+        err("in-place clamp", f"{y} ({types.get(y)}) feeds a Mult_FiP32 and {', '.join(others)}, and may be INT32_MIN")
+    elif verbose:
+        print(f"ok   in-place clamp: {y}" + ("" if others else " (read by Mult_FiP32 only)"))
 
 missing = [b for b in order if b not in covered]
 if missing:
