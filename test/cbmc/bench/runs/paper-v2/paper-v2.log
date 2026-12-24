@@ -1,0 +1,89 @@
+Dependency check for suite 'paper-v2': configurations bitblast bitblast-cad bitwuzla-bv bitwuzla-fp cvc5-bv cvc5-fp dyadic dyadic-cad dyadic-nocomm dyadic-nocomm-cad dyadic-nocomm-class dyadic-nocomm-lsb dyadic-nocomm-poly dyadic-nocomm-shift dyadic-nocong dyadic-nocong-cad dyadic-noencl dyadic-noencl-cad mathsat-bv mathsat-fp refine refine-cad refine-cong refine-cong-cad refine-cong-comm-cad refine-cong-comm-int-cad sharing sharing-cad tuned-cad tuned-comm-cad z3-bv z3-fp
+  cbmc variants needed: paper-v2; to build: none
+    paper-v2      paper-v2 (aeb2ee9980)
+  binary ~/cbmc-repro/cbmc-paper-v2/build/bin/cbmc, paper-v2 (aeb2ee9980): bitblast bitblast-cad bitwuzla-bv bitwuzla-fp cvc5-bv cvc5-fp dyadic dyadic-cad dyadic-nocomm dyadic-nocomm-cad dyadic-nocomm-class dyadic-nocomm-lsb dyadic-nocomm-poly dyadic-nocomm-shift dyadic-nocong dyadic-nocong-cad dyadic-noencl dyadic-noencl-cad mathsat-bv mathsat-fp refine refine-cad refine-cong refine-cong-cad refine-cong-comm-cad refine-cong-comm-int-cad sharing sharing-cad tuned-cad tuned-comm-cad z3-bv z3-fp
+  [     ok] git          2.53.0     clones the cbmc variants
+  [     ok] make         4.4.1      builds the proofs
+  [     ok] gcc          15.2.0     goto-cc preprocesses with it
+  [     ok] time         GNU time   run_bench.py measures every run with /usr/bin/time
+  [     ok] goto-cc      6.6.0      builds the goto programs every configuration analyses
+  [     ok] litani       1.29.0     `make goto` runs through it
+  [     ok] valgrind                model/code_metrics.py: size and speed of the generated and the hand code
+  [     ok] objdump                 model/code_metrics.py: size and speed of the generated and the hand code
+  [     ok] taskset                 model/code_metrics.py: size and speed of the generated and the hand code
+  [     ok] avr-gcc                 model/code_metrics.py: size and speed of the generated and the hand code
+  [     ok] numpy/scipy             model/code_metrics.py: size and speed of the generated and the hand code (the simulators use them)
+  [     ok] libsimavr               model/code_metrics.py: size and speed of the generated and the hand code
+  [     ok] avr-libc                model/code_metrics.py: size and speed of the generated and the hand code
+  [     ok] bitwuzla     0.11.1     configurations bitwuzla-bv bitwuzla-fp
+  [     ok] cvc5         1.3.2      configurations cvc5-bv cvc5-fp
+  [     ok] mathsat      5.6.20     configurations mathsat-bv mathsat-fp
+  [     ok] z3           4.13.3     configurations z3-bv z3-fp
+  [     ok] proof build  blinky     `make goto` works (proofs/blinky_01_init)
+[reproduce 12:59:39] setup: nothing to build
+Machine: 8 physical cores (16 logical CPUs), 30979 MB RAM; reserve 4646 MB, usable 26333 MB
+Plan: 8 parallel run(s) [auto], 2000 MB each [auto]
+  note: an SMT solver started by cbmc gets its own limit of the same size
+[reproduce 12:59:39] suite paper-v2: 1008 runs, roughly 1945 min at -j8 on the reference machine's timings
+[reproduce 12:59:40] run: suite paper-v2 -> /home/scott/cbmc_examples/test/cbmc/bench/runs/paper-v2
+[reproduce 12:59:40] one executable for every run: ~/cbmc-repro/cbmc-paper-v2/build/bin/cbmc, paper-v2 (aeb2ee9980), sha256 24080933cbaa
+[reproduce 12:59:40] cbmc tests: run_superset_cbmc_tests.sh on /home/scott/cbmc-repro/cbmc-paper-v2 -> /home/scott/cbmc_examples/test/cbmc/bench/runs/paper-v2/cbmc-tests.md
+superset tree: /home/scott/cbmc-repro/cbmc-paper-v2 (aeb2ee9980); cbmc: 6.11.0 (paper-v2); JOBS=16
+# CBMC's own tests
+
+- tree: `/home/scott/cbmc-repro/cbmc-paper-v2` at `aeb2ee99804834d8a7116e55b884bbc5de8533ac`
+- cbmc: 6.11.0 (paper-v2), sha256 24080933cbaa8429d9ca88d691e8016f50432e3758b13a2af0886596f8c49073
+- host: 16 CPUs, JOBS=16, 2026-12-24T13:04:48-05:00
+- stages: unit core targeted differential; EXHAUSTIVE=1
+
+| stage | result | tests | failed | time |
+|---|---|---|---|---|
+| unit (default suite) | pass | All tests passed (17755857 assertions in 692 test cases)  | - | 42 s |
+| unit [dyadic] | pass | All tests passed (15040465 assertions in 18 test cases)  | - | 23 s |
+| unit [dyadic_lazy_comm] | pass | All tests passed (418 assertions in 2 test cases)  | - | 1 s |
+| unit [fmul_symmetry] | pass | All tests passed (2045 assertions in 1 test case)  | - | 4 s |
+| unit [polynorm] | pass | All tests passed (2329 assertions in 10 test cases)  | - | 8 s |
+| unit [polynorm_shifts] | pass | All tests passed (2113 assertions in 3 test cases)  | - | 5 s |
+| unit [dyadic_lsb] | pass | All tests passed (2631630 assertions in 4 test cases)  | - | 2 s |
+| unit [float_class_lemmas] | pass | All tests passed (6166 assertions in 3 test cases)  | - | 0 s |
+| unit [.fmul_symmetry_exhaustive] | FAIL | test cases: 1 | 1 failed  | - | 0 s |
+| regression/cbmc CORE | pass | 1421 found | 0 | 128 s |
+| targeted feature directories (32) | pass | 121 found | 0 | 34 s |
+| differential S-eager (--share-float-ops --share-commutative) | pass | 57 directories, 75 tests | 0 | 18 s |
+| differential S-refine (--refine-arithmetic --refine-congruence --refine-int-point --max-node-refinement 24 --refine-trivial-bypass --refine-topo-taint) | pass | 57 directories, 75 tests | 0 | 13 s |
+| differential S-dyadic (--refine-dyadic) | pass | 57 directories, 75 tests | 0 | 15 s |
+| differential S-dyadic-share (--refine-dyadic --share-float-ops --share-commutative) | pass | 57 directories, 75 tests | 0 | 15 s |
+
+### unit [.fmul_symmetry_exhaustive] failed (tail of /home/scott/cbmc_examples/test/cbmc/bench/runs/paper-v2/logs/cbmc-tests/unit-__fmul_symmetry_exhaustive_.log)
+
+```
+Filters: [.fmul_symmetry_exhaustive]
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+unit is a Catch v2.13.6 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+binary16 multiplier circuit is symmetric, all pairs
+-------------------------------------------------------------------------------
+/home/scott/cbmc-repro/cbmc-paper-v2/unit/solvers/floatbv/fmul_symmetry.cpp:793
+...............................................................................
+
+/home/scott/cbmc-repro/cbmc-paper-v2/unit/solvers/floatbv/fmul_symmetry.cpp:798: FAILED:
+  REQUIRE( env != nullptr )
+with expansion:
+  {null string} != nullptr
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 1 | 1 failed
+```
+
+### targeted directories
+
+```
+basis_experiments dyadic_refinement Float-div-subnormal Float-div-subnormal-const Float-no-simp9 Float-overflow-round-to-away refine-arith-symbolic-rounding refine-congruence-float-crosswise refine-congruence-float-crosswise-mutant refine-congruence-int-crosswise refine-congruence-int-crosswise-mutant refine-congruence-invalid-rounding-mode refine-congruence-shared-invalid-rounding-mode refine-congruence-sharing refine-congruence-sharing-mutant refine-congruence-valid-rounding-mode refine-int-point refine-int-point-mutant refine-topo-taint refine-topo-taint-mutant refine-trivial-bypass refine-trivial-bypass-mutant share-commutative-float share-commutative-integer share-commutative-off share-float-ops-different-ops share-float-ops-division share-float-ops-float-arith share-float-ops-integer share-float-ops-rounding-mode share-float-ops-typecast smt2-fpa-struct-float-member
+```
+
+Logs: `/home/scott/cbmc_examples/test/cbmc/bench/runs/paper-v2/logs/cbmc-tests`. Overall: FAIL (1 stage(s)).
+CBMC's own tests failed (see /home/scott/cbmc_examples/test/cbmc/bench/runs/paper-v2/cbmc-tests.md): not running the suite on this executable
