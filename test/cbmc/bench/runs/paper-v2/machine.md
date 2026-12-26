@@ -1,4 +1,4 @@
-# Benchmark machine, 2026-12-24 12:59:39 EST
+# Benchmark machine, 2026-12-24 14:17:18 EST
 
 ## Hardware and OS
 
@@ -12,7 +12,7 @@
 | L2 / L3 cache | 4 MiB (8 instances) / 32 MiB (1 instance) |
 | Hypervisor | none reported |
 | Frequency governor | powersave |
-| Memory | 30.3 GiB (27.1 GiB available when collected) |
+| Memory | 30.3 GiB (27.2 GiB available when collected) |
 | Swap | 8.0 GiB |
 | /tmp | tmpfs 15.1G |
 
