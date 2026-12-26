@@ -733,7 +733,7 @@
       {"name": "uncut-1h-repeat3", "repeat": 3, "configs": ["tuned-comm-cad"], "proofs": "foc_10b_step_idq", "timeout_s": 3600, "mem_target_mb": 8000}
     ],
     "estimate_from": {"bitblast": "A", "bitblast-cad": "A-cad", "sharing": "Ax", "sharing-cad": "S-eager-cad", "refine": "Ru", "refine-cong": "Ruc", "refine-cong-cad": "Ruc-cad", "refine-cong-comm-cad": "Rucc-cad", "refine-cong-comm-int-cad": "Rucci-cad", "tuned-cad": "S2-refine-cad", "tuned-comm-cad": "S-refine-cad", "dyadic": "S-dyadic", "dyadic-cad": "S-dyadic-cad", "dyadic-nocomm": "D", "dyadic-nocomm-cad": "S-dyadic-nocomm-cad", "dyadic-nocong": "B", "dyadic-nocong-cad": "B-cad", "dyadic-noencl": "E", "dyadic-nocomm-poly": "XD-poly", "dyadic-nocomm-shift": "XD-shift", "dyadic-nocomm-lsb": "XD-lsb", "dyadic-nocomm-class": "XD-class", "bitwuzla-bv": "Bzb", "cvc5-bv": "Cvb", "z3-bv": "Z3b", "mathsat-bv": "Msb", "bitwuzla-fp": "S-bz", "cvc5-fp": "Cv", "mathsat-fp": "Ms", "z3-fp": "Z3"},
-    "reference": ["runs/Ryzen-7-5800X-8-8c16t-30g-20261220-0819/results.json", "runs/Ryzen-7-5800X-8-8c16t-30g-20261219-1411/results.json", "runs/paper-v1-gaps/results.json", "runs/paper-v1/results.json", "runs/paper-v1-controls/results.json"]
+    "reference": ["runs/paper-v2/results.json"]
   },
   "paper-v2-smoke": {
     "description": "Check the paper-v2 setup in a few minutes: every configuration and every kind of part of that suite on one tiny proof each (some runs are expected to time out).",

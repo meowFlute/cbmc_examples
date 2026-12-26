@@ -103,6 +103,11 @@ In order:
 The SHA-256 of the executable is stored with every run. The suite refuses to add results to a `--tag` whose runs came from
 another executable. Running the same command again resumes.
 
+The paper's own data is [runs/paper-v2](runs/paper-v2) (AMD Ryzen 7 5800X, about 31 hours); your run is compared with it at
+the end. Its status is `incomplete` because eight Z3 runs (`z3-bv` on `uav_11` to `uav_16`, `z3-fp` on `uav_13` and
+`uav_16`) end with `ERROR`: Z3 runs out of the 2000 MB each run gets. The paper counts them as not proved, so expect the
+same status and the same eight cells.
+
 Run `check --suite paper-v2` first: it lists the tools you must install yourself (the cbmc 6.6.0 package for its goto-cc,
 cvc5, Z3, MathSAT, valgrind, numpy, scipy, avr-gcc, avr-libc and libsimavr-dev). Proofs that finish close to their limit
 can change verdict on another machine; see "Where results can differ from the reference" below. The offline trace
